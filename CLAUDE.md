@@ -8,6 +8,7 @@ the ordinary docs, not here:
   publishing `privacyfence-sync` to PyPI and the R2 archive.
 - [`docs/coding-and-testing-guidelines.md`](docs/coding-and-testing-guidelines.md) — code and test
   conventions, and the definition of done (§2.7).
+- [`docs/README.md`](docs/README.md) — the docs index: find the doc for any other topic.
 
 Read those before changing anything they cover. This file covers only what is specific to working
 with Claude Code.
