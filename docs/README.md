@@ -94,6 +94,7 @@ privacyfence.eu.
   the organization image and the R2 release archive.
 - [`coding-and-testing-guidelines.md`](coding-and-testing-guidelines.md) — code and test
   conventions, adding a connector, and the definition of done for a pull request (§2.7).
+- [architecture.md](architecture.md) - the architecture model and its diagram, generated from sysml/model; read when you change how the parts of the system relate.
 - [`dev-vs-live-setup.md`](dev-vs-live-setup.md) — running PrivacyFence from source without
   clashing with a Docker install.
 - [`testing-policy.md`](testing-policy.md) — the test layers, which workflow runs which layer, and
