@@ -53,13 +53,13 @@ as a signed connector config or a bundle section on an organization server:
 
 - [`google-cloud-setup.md`](google-cloud-setup.md) — Gmail, Drive, Docs, Sheets, Calendar,
   Contacts, Tasks and Apps Script
-- [`slack-setup.md`](slack-setup.md)
-- [`salesforce-setup.md`](salesforce-setup.md)
+- [`slack-setup.md`](slack-setup.md) — register your own Slack app in place of the built-in one; read when you run an organization server that needs its own Slack user-token app.
+- [`salesforce-setup.md`](salesforce-setup.md) — register your own Salesforce OAuth app (web server flow with PKCE); read when you replace the built-in Salesforce app.
 - [`atlassian-setup.md`](atlassian-setup.md) — Jira, Confluence and Jira Assets
-- [`telegram-setup.md`](telegram-setup.md)
-- [`grist-setup.md`](grist-setup.md)
-- [`peek-setup.md`](peek-setup.md)
-- [`miro-setup.md`](miro-setup.md)
+- [`telegram-setup.md`](telegram-setup.md) — connect Telegram as your own account (MTProto user API); read when you set up or troubleshoot the Telegram connector.
+- [`grist-setup.md`](grist-setup.md) — connect Grist (cloud, team or self-hosted) and what the assistant may read and change; read when you connect Grist.
+- [`peek-setup.md`](peek-setup.md) — connect Peek with its device sign-in and what the account can manage; read when you connect Peek.
+- [`miro-setup.md`](miro-setup.md) — connect Miro and why a sign-in code passes the relay without PKCE; read when you connect Miro or replace the built-in app.
 
 ### AI agent setup
 
