@@ -67,3 +67,7 @@ workflows:
   - template: release
     params: { tag_prefix: "v", version_style: pep440, create_release: "false", check_script: scripts/release_check.py }
   - template: land
+
+profile:                           # the audit checks that tld.extends names this base
+  base: privacyfence/.github/tld/profile-base.yaml
+  pin: 5515f5de81e9ea9161fe3967e70d46bc46697b3e

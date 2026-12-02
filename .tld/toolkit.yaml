@@ -3,7 +3,8 @@
 # The tld plugin comes from the Claude Project's plugins, not from a SessionStart hook.
 
 tld:
-  version: ">=1.0,<2"
+  version: ">=2.0,<3"
+  extends: privacyfence/.github/tld/profile-base.yaml@5515f5de81e9ea9161fe3967e70d46bc46697b3e  # v1
 
 project:
   name: PrivacyFence
@@ -12,13 +13,8 @@ docs:
   must_read:
     - CLAUDE.md
     - CONTRIBUTING.md
-    - docs/releasing.md
     - docs/coding-and-testing-guidelines.md
-    - docs/testing-policy.md
-    - docs/adr/README.md
   plan_dir: docs/
-  adr_dir: docs/adr
-  adr_index: docs/adr/README.md
   adr_bar: CONTRIBUTING.md#decisions-plans-and-adrs
   changelog:
     file: CHANGELOG.md
@@ -26,11 +22,7 @@ docs:
 
 git:
   main_branch: main
-  branch_pattern: "<type>/<kebab-case>"
   branch_types: [feature, fix, chore, tests]
-  merge_style: merge-commit
-  bot_login: andras-tkcs-agent
-  codeowners: [andras-tkcs]
 
 verify:
   fast:
@@ -118,29 +110,16 @@ ci:
         `tld guard end-allow` after. Dispatch the dry run, report it, wait for the yes. The steps are in .claude/skills/steward/SKILL.md ("Cutting a release").
 
 release:
-  workflow: tld-release.yml
   version_files:
     - path: .tld/release-version
       pattern: '^(\d+\.\d+\.\d+)$'
 
 stacks: [python]
 
-models:
-  worker: standard
-  reviewer: strong
-
 project_steward: .claude/skills/steward/SKILL.md
 
 hooks:
-  plan_gate:
-    enabled: true
-  board_gate:
-    enabled: true
   protect_paths_allow:
-    - .github/workflows/publish-pypi.yml
-    - .github/workflows/publish-org-image.yml
-    - .github/workflows/publish-n8n-node.yml
-    - .github/workflows/deploy-oauth-relay-worker.yml
     - .github/workflows/ai-client-canary.yml
     - .github/workflows/pages.yml
 
@@ -148,8 +127,6 @@ admin:
   policy: .tld/admin-policy.yaml
 
 deps:
-  cooldown_days: 3
-  time_budget_minutes: 90
   audit:
     - ecosystem: "pip"
       run: "pip-audit --strict -r requirements/runtime.lock.txt"
