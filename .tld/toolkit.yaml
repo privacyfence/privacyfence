@@ -15,6 +15,9 @@ docs:
     - CONTRIBUTING.md
     - docs/coding-and-testing-guidelines.md
   plan_dir: docs/
+  index: docs/README.md
+  adr_dir: docs/adr
+  adr_index: docs/adr/README.md
   adr_bar: CONTRIBUTING.md#decisions-plans-and-adrs
   changelog:
     file: CHANGELOG.md
@@ -113,6 +116,18 @@ release:
   version_files:
     - path: .tld/release-version
       pattern: '^(\d+\.\d+\.\d+)$'
+
+roles:
+  disable: [website-maintainer]
+  required:
+    - {role: test-architect, at: [make_plan], blocking: false}
+    - {role: tech-writer, at: [dod], blocking: false}
+
+spec:
+  version: "2.1.0"
+
+sysml:
+  subset: 1
 
 stacks: [python]
 
