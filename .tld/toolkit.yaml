@@ -152,3 +152,12 @@ deps:
     - when: ["pyproject.toml"]
       run: "scripts/update_dependency_locks.sh"
       lockfiles: ["requirements/*.lock.txt"]
+    - when: ["n8n/package.json"]
+      run: "npm install --package-lock-only --ignore-scripts --prefix n8n"
+      lockfiles: ["n8n/package-lock.json"]
+    - when: ["cloudflare/oauth-relay/package.json"]
+      run: "npm install --package-lock-only --ignore-scripts --prefix cloudflare/oauth-relay"
+      lockfiles: ["cloudflare/oauth-relay/package-lock.json"]
+    - when: ["tests/integration/ai_clients/package.json"]
+      run: "npm install --package-lock-only --ignore-scripts --prefix tests/integration/ai_clients"
+      lockfiles: ["tests/integration/ai_clients/package-lock.json"]
