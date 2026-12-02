@@ -42,3 +42,7 @@ with another's:
   in whichever checkout happens to be open. Naming convention already in use:
   `~/Coding/worktrees/privacyfence-<short-branch-slug>` (e.g. `privacyfence-fix-tasks-ssl`).
 - Don't reuse an existing worktree for an unrelated task — one worktree per active branch/task.
+
+## Docs
+
+Open [docs/README.md](docs/README.md) first, then only the rows that match your task.
