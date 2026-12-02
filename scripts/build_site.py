@@ -168,6 +168,7 @@ REPOSITORY_ONLY: frozenset[str] = frozenset({"canonical-description.md", "assets
 CONTRIBUTOR_DOCS: frozenset[str] = frozenset(
     {
         "README.md",
+        "architecture.md",
         "coding-and-testing-guidelines.md",
         "dev-vs-live-setup.md",
         "testing-policy.md",
