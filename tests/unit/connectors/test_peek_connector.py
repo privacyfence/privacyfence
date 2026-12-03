@@ -1,6 +1,7 @@
 """Unit tests for privacyfence.connectors.peek.PeekConnector."""
 from __future__ import annotations
 
+import logging
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -84,10 +85,11 @@ PEEK_SIBLINGS: dict[str, tuple[str, ...]] = {
     "peek_list_pages": ("peek_get_comments", "peek_get_stats"),
     "peek_get_comments": ("peek_add_comment",),
     "peek_get_stats": ("peek_get_comments",),
+    "peek_get_page_html": ("peek_list_versions", "peek_upload_page"),
     "peek_upload_page": ("peek_set_visibility",),
     "peek_set_visibility": ("peek_upload_page", "peek_grant_access"),
     "peek_add_comment": ("peek_get_comments", "peek_list_versions"),
-    "peek_list_versions": ("peek_get_comments",),
+    "peek_list_versions": ("peek_get_comments", "peek_get_page_html"),
     "peek_list_grants": ("peek_grant_access", "peek_revoke_access"),
     "peek_grant_access": ("peek_set_visibility", "peek_list_grants"),
     "peek_revoke_access": ("peek_list_grants",),
@@ -295,6 +297,151 @@ class TestGetStats:
         with pytest.raises(RuntimeError, match="HTTP 500"):
             await connector.call("peek_get_stats", {"slug": "slug1"})
         assert gated_call_spy == []
+
+
+class TestGetPageHtml:
+    async def test_gates_and_returns_the_source(self, gated_call_spy):
+        connector, client = make_connector()
+        client.get_page_details.return_value = make_page("slug1")
+        client.get_page_html.return_value = "<h1>Hi</h1>"
+
+        result = await connector.call("peek_get_page_html", {"slug": "slug1"})
+
+        call = gated_call_spy[0]
+        assert call["gate"] == "review"
+        assert list(call["preview"]) == ["Server", "Page", "Link", "Version", "Size"]
+        assert call["preview"]["Version"] == "2 of 2"
+        assert list(call["new_info"]) == ["Page source"]
+        assert call["args"] == {"slug": "slug1", "version": 0}
+        assert call["pii_scan_text"] == result["html"] == "<h1>Hi</h1>"
+        assert result == {
+            "slug": "slug1", "name": "slug1.html", "version": 2,
+            "size_bytes": 11, "truncated": False, "html": "<h1>Hi</h1>",
+        }
+
+    async def test_long_page_is_cut_with_the_full_size(self, gated_call_spy):
+        connector, client = make_connector()
+        client.get_page_details.return_value = make_page("slug1")
+        client.get_page_html.return_value = "a" * 150_000
+
+        result = await connector.call("peek_get_page_html", {"slug": "slug1"})
+
+        assert result["truncated"] is True
+        assert len(result["html"]) == 100_000
+        assert result["size_bytes"] == 150_000
+        assert gated_call_spy[0]["pii_scan_text"] == result["html"]
+
+    async def test_exactly_the_limit_is_not_truncated(self, gated_call_spy):
+        connector, client = make_connector()
+        client.get_page_details.return_value = make_page("slug1")
+        client.get_page_html.return_value = "a" * 100_000
+
+        result = await connector.call("peek_get_page_html", {"slug": "slug1"})
+
+        assert result["truncated"] is False
+
+    async def test_size_bytes_counts_utf8_bytes(self, gated_call_spy):
+        connector, client = make_connector()
+        client.get_page_details.return_value = make_page("slug1")
+        client.get_page_html.return_value = "\u00e9" * 10
+
+        result = await connector.call("peek_get_page_html", {"slug": "slug1"})
+
+        assert result["size_bytes"] == 20
+        assert gated_call_spy[0]["preview"]["Size"] == "20 bytes"
+
+    async def test_reads_the_version_it_reports(self, gated_call_spy):
+        connector, client = make_connector()
+        client.get_page_details.return_value = make_page("slug1")
+        client.get_page_html.return_value = "<p>x</p>"
+
+        result = await connector.call("peek_get_page_html", {"slug": "slug1"})
+
+        client.get_page_html.assert_called_once_with("slug1", 2)
+        assert result["version"] == 2
+
+    async def test_named_version(self, gated_call_spy):
+        connector, client = make_connector()
+        client.get_page_details.return_value = make_page("slug1")
+        client.get_page_html.return_value = "<p>x</p>"
+
+        result = await connector.call("peek_get_page_html", {"slug": "slug1", "version": 1})
+
+        client.get_page_html.assert_called_once_with("slug1", 1)
+        assert result["version"] == 1
+        assert gated_call_spy[0]["preview"]["Version"] == "1 of 2"
+
+    async def test_page_the_account_does_not_manage_works(self, gated_call_spy):
+        connector, client = make_connector()
+        client.get_page_details.return_value = make_page("slug1")
+        client.get_page_html.return_value = "<p>x</p>"
+
+        await connector.call("peek_get_page_html", {"slug": "slug1"})
+
+        client.get_page.assert_not_called()
+        client.list_pages.assert_not_called()
+        client.get_page_details.assert_called_once_with("slug1")
+
+    async def test_version_above_the_latest_raises(self, gated_call_spy):
+        connector, client = make_connector()
+        client.get_page_details.return_value = make_page("slug1")
+        with pytest.raises(ValueError, match="latest version is 2"):
+            await connector.call("peek_get_page_html", {"slug": "slug1", "version": 3})
+        client.get_page_html.assert_not_called()
+        assert gated_call_spy == []
+
+    async def test_negative_version_raises(self, gated_call_spy):
+        connector, client = make_connector()
+        with pytest.raises(ValueError, match="version must be 0"):
+            await connector.call("peek_get_page_html", {"slug": "slug1", "version": -1})
+        client.get_page_details.assert_not_called()
+        client.get_page_html.assert_not_called()
+
+    async def test_bad_slug_raises(self, gated_call_spy):
+        connector, client = make_connector()
+        with pytest.raises(ValueError, match="Not a Peek page slug"):
+            await connector.call("peek_get_page_html", {"slug": "a b"})
+        client.get_page_details.assert_not_called()
+        client.get_page_html.assert_not_called()
+        assert gated_call_spy == []
+
+    @pytest.mark.parametrize("failing", ["get_page_details", "get_page_html"])
+    async def test_client_error_becomes_runtime_error(self, gated_call_spy, failing):
+        connector, client = make_connector()
+        client.get_page_details.return_value = make_page("slug1")
+        client.get_page_html.return_value = "<p>x</p>"
+        getattr(client, failing).side_effect = PeekClientError("Peek API error (HTTP 500)")
+        with pytest.raises(RuntimeError, match="HTTP 500"):
+            await connector.call("peek_get_page_html", {"slug": "slug1"})
+        assert gated_call_spy == []
+
+    async def test_page_without_visible_text(self, gated_call_spy):
+        connector, client = make_connector()
+        client.get_page_details.return_value = make_page("slug1")
+        client.get_page_html.return_value = "<script>x()</script>"
+
+        await connector.call("peek_get_page_html", {"slug": "slug1"})
+
+        details = gated_call_spy[0]["details_text"]
+        assert details.startswith("(the page has no visible text)")
+        assert "--- HTML source ---\n<script>x()</script>" in details
+
+    async def test_no_page_content_reaches_audit_fields_or_logs(self, gated_call_spy, caplog):
+        connector, client = make_connector()
+        client.get_page_details.return_value = make_page("slug1")
+        client.get_page_html.return_value = "<p>SENTINEL-7731</p>"
+
+        with caplog.at_level(logging.DEBUG, logger="privacyfence"):
+            await connector.call("peek_get_page_html", {"slug": "slug1"})
+
+        call = gated_call_spy[0]
+        for field in ("summary", "sender", "tool_name"):
+            assert "SENTINEL-7731" not in call[field]
+        for field in ("args", "preview", "new_info"):
+            assert "SENTINEL-7731" not in str(call[field])
+        assert "SENTINEL-7731" not in caplog.text
+        assert "SENTINEL-7731" in call["details_text"]
+        assert "SENTINEL-7731" in call["pii_scan_text"]
 
 
 def _upload_result() -> PeekUploadResult:
@@ -1155,6 +1302,32 @@ class TestFieldCompleteness:
 
         assert_no_placeholder_fields(gated_call_spy[0]["preview"])
 
+    async def test_page_html_preview_has_no_placeholder(self, monkeypatch, gated_call_spy):
+        details = {
+            "slug": "slug1", "name": "QA page", "owner": "qa", "size": 10,
+            "visibility": "signed-in", "url": "https://peek.example.com/p/slug1",
+            "created_at": 1760094420, "version": 2,
+        }
+        urls: list[str] = []
+
+        def no_json():
+            raise ValueError("not json")
+
+        def fake_request(self, method, url, **kwargs):
+            urls.append(url)
+            if url.endswith("/html"):
+                return SimpleNamespace(status_code=200, json=no_json, content=b"<p>hi</p>")
+            return SimpleNamespace(status_code=200, json=lambda: details)
+
+        monkeypatch.setattr("requests.Session.request", fake_request)
+        connector = PeekConnector(PeekClient("https://peek.example.com", "tok"))
+
+        result = await connector.call("peek_get_page_html", {"slug": "slug1"})
+
+        assert_no_placeholder_fields(gated_call_spy[0]["preview"])
+        assert result["html"] == "<p>hi</p>"
+        assert "https://peek.example.com/api/uploads" not in urls
+
 
 class TestEveryToolIsAudited:
     async def test_every_declared_tool_leaves_an_audit_trail(self, monkeypatch, tmp_path):
@@ -1166,6 +1339,8 @@ class TestEveryToolIsAudited:
         )
         client.get_comments.return_value = []
         client.get_stats.return_value = PeekStats("slug1", "QA page", 0, 0, [])
+        client.get_page_details.return_value = client.get_page.return_value
+        client.get_page_html.return_value = "<p>hi</p>"
         client.upload_page.return_value = PeekUploadResult(
             "new1", "https://peek.example.com/p/new1", "restricted", 1,
             "https://peek.example.com/p/new1/v/1",
@@ -1183,6 +1358,7 @@ class TestEveryToolIsAudited:
             arg_overrides={
                 "peek_get_comments": {"slug": "slug1"},
                 "peek_get_stats": {"slug": "slug1"},
+                "peek_get_page_html": {"slug": "slug1"},
                 "peek_upload_page": {"html": "<p>hi</p>"},
                 "peek_set_visibility": {"slug": "slug1", "visibility": "public"},
                 "peek_add_comment": {"slug": "slug1", "body": "hi"},

@@ -115,6 +115,7 @@ the request on the card, once.
 | Tool | Always allow buttons |
 |---|---|
 | `peek_get_comments` |  |
+| `peek_get_page_html` |  |
 | `peek_get_stats` |  |
 | `peek_list_grants` |  |
 
