@@ -310,6 +310,14 @@ def test_an_extra_row_with_no_matching_operations_compiles_to_nothing():
 
     assert scope_rows.compile_row(row) == []
 
+def test_a_stored_peek_read_row_does_not_gain_the_html_operation():
+    row = _row("peek.page", ["P"], [Verb.READ], operations=["peek.read_comments", "peek.read_stats"])
+
+    (rule,) = scope_rows.compile_row(row)
+
+    assert rule.operations == {"peek.read_comments", "peek.read_stats"}
+    assert "peek.read_html" not in rule.operations
+
 def test_a_custom_row_compiles_to_exactly_one_rule():
     row = ScopeRow(
         id="r-c", scope=None, value=["v"], verbs=frozenset(), operations=frozenset({"x.read"}),

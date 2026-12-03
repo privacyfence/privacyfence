@@ -49,10 +49,13 @@ LIVE_FIXTURES_DIR = Path(__file__).parent.parent / "fixtures" / "live" / "peek"
 
 
 class FakeResponse:
-    def __init__(self, status: int = 200, body: Any = None, *, raw: bool = False) -> None:
+    def __init__(
+        self, status: int = 200, body: Any = None, *, raw: bool = False, content: bytes = b""
+    ) -> None:
         self.status_code = status
         self._body = body
         self._raw = raw
+        self.content = content
 
     def json(self) -> Any:
         if self._raw or self._body is None:
@@ -763,6 +766,113 @@ class TestVerified:
     def test_add_comment_result_carries_it(self, monkeypatch, client):
         Recorder(monkeypatch, ok({"id": 9, "author": "qa", "body": "b", "created_at": 60, "verified": True}))
         assert client.add_comment("p1", "b", "", "").verified is True
+
+
+class TestGetPageDetails:
+    def test_returns_the_page_from_the_details_endpoint(self, monkeypatch, client):
+        rec = Recorder(monkeypatch, ok(page_json("p1", version=4)))
+        page = client.get_page_details("p1")
+        assert (page.slug, page.version) == ("p1", 4)
+        call = rec.calls[0]
+        assert (call["method"], call["url"]) == ("GET", f"{BASE}/api/uploads/p1")
+        assert auth_of(call) == f"Bearer {TOKEN}"
+        assert call["allow_redirects"] is False
+
+    def test_old_server_404_names_the_version(self, monkeypatch, client):
+        Recorder(monkeypatch, FakeResponse(404, raw=True))
+        with pytest.raises(PeekClientError, match="older than 0.19.0") as exc:
+            client.get_page_details("p1")
+        assert exc.value.status == 404
+
+    def test_renamed_404_carries_the_new_slug(self, monkeypatch, client):
+        Recorder(monkeypatch, FakeResponse(404, {"error": "page was renamed; use slug new1"}))
+        with pytest.raises(PeekClientError, match="new1") as exc:
+            client.get_page_details("p1")
+        assert exc.value.status == 404
+        assert exc.value.detail == "page was renamed; use slug new1"
+
+    def test_current_server_404_stays_the_generic_error(self, monkeypatch, client):
+        Recorder(monkeypatch, FakeResponse(404, {"error": "not found"}))
+        with pytest.raises(PeekClientError, match="Peek found no such page") as exc:
+            client.get_page_details("p1")
+        assert "0.19.0" not in str(exc.value)
+        assert exc.value.status == 404
+
+    def test_403_passes_through(self, monkeypatch, client):
+        Recorder(monkeypatch, FakeResponse(403, {"error": "access denied"}))
+        with pytest.raises(PeekClientError, match="HTTP 403"):
+            client.get_page_details("p1")
+
+    def test_bad_slug_raises_before_any_request(self, monkeypatch, client):
+        rec = Recorder(monkeypatch, ok({}))
+        with pytest.raises(PeekClientError, match="Not a Peek page slug"):
+            client.get_page_details("../x")
+        assert rec.calls == []
+
+
+class TestGetPageHtml:
+    def test_success_decodes_utf8_and_sends_the_token(self, monkeypatch, client):
+        rec = Recorder(monkeypatch, FakeResponse(200, raw=True, content=b"<p>\xc3\xa9</p>"))
+        assert client.get_page_html("p1", 2) == "<p>\u00e9</p>"
+        call = rec.calls[0]
+        assert (call["method"], call["url"]) == ("GET", f"{BASE}/api/uploads/p1/versions/2/html")
+        assert call["allow_redirects"] is False
+        assert call["timeout"] == 30
+        assert auth_of(call) == f"Bearer {TOKEN}"
+
+    def test_version_zero_reads_latest(self, monkeypatch, client):
+        rec = Recorder(monkeypatch, FakeResponse(200, raw=True, content=b"x"))
+        client.get_page_html("p1")
+        assert rec.calls[0]["url"] == f"{BASE}/api/uploads/p1/versions/latest/html"
+
+    def test_redirect_is_not_followed(self, monkeypatch, client):
+        Recorder(monkeypatch, FakeResponse(302, raw=True))
+        with pytest.raises(PeekClientError, match="redirect"):
+            client.get_page_html("p1", 1)
+
+    def test_version_not_found(self, monkeypatch, client):
+        Recorder(monkeypatch, FakeResponse(404, {"error": "version not found"}))
+        with pytest.raises(PeekClientError) as exc:
+            client.get_page_html("p1", 3)
+        assert str(exc.value) == "Peek has no version 3 of this page (HTTP 404). Retention may have removed it."
+        assert exc.value.status == 404
+
+    def test_version_zero_404_is_the_generic_error(self, monkeypatch, client):
+        Recorder(monkeypatch, FakeResponse(404, {"error": "version not found"}))
+        with pytest.raises(PeekClientError, match="Peek found no such page"):
+            client.get_page_html("p1")
+
+    def test_403_access_denied(self, monkeypatch, client):
+        Recorder(monkeypatch, FakeResponse(403, {"error": "access denied"}))
+        with pytest.raises(PeekClientError, match="HTTP 403"):
+            client.get_page_html("p1", 1)
+
+    def test_size_limit_is_inclusive(self, monkeypatch, client):
+        monkeypatch.setattr(peek_client, "UPLOAD_MAX_BYTES", 16)
+        Recorder(monkeypatch, FakeResponse(200, raw=True, content=b"a" * 16))
+        assert client.get_page_html("p1", 1) == "a" * 16
+        Recorder(monkeypatch, FakeResponse(200, raw=True, content=b"a" * 17))
+        with pytest.raises(PeekClientError, match="larger than 10 MB"):
+            client.get_page_html("p1", 1)
+
+    def test_not_utf8(self, monkeypatch, client):
+        Recorder(monkeypatch, FakeResponse(200, raw=True, content=b"\xff\xfe"))
+        with pytest.raises(PeekClientError, match="not UTF-8 text"):
+            client.get_page_html("p1", 1)
+
+    def test_bad_slug_raises_before_any_request(self, monkeypatch, client):
+        rec = Recorder(monkeypatch, FakeResponse(200, raw=True, content=b"x"))
+        with pytest.raises(PeekClientError, match="Not a Peek page slug"):
+            client.get_page_html("../x", 1)
+        assert rec.calls == []
+
+    def test_log_line_carries_host_and_size_only(self, monkeypatch, client, caplog):
+        Recorder(monkeypatch, FakeResponse(200, raw=True, content=b"SENTINEL-9917 body"))
+        with caplog.at_level(logging.DEBUG, logger="privacyfence.peek_client"):
+            client.get_page_html("p1", 1)
+        assert caplog.records
+        assert "SENTINEL-9917" not in caplog.text and TOKEN not in caplog.text
+        assert "18" in caplog.text
 
 
 class TestListVersions:

@@ -108,9 +108,9 @@ requests for 5 minutes after a decision. Don't retry the same call; ask the user
 | [Confluence](#confluence) | 12 | 7 | 3 | 2 |
 | [Jira Assets](#jira-assets) | 8 | 3 | 5 | 0 |
 | [Grist](#grist) | 11 | 2 | 3 | 6 |
-| [Peek](#peek) | 12 | 2 | 3 | 7 |
+| [Peek](#peek) | 13 | 2 | 4 | 7 |
 | [Miro](#miro) | 10 | 3 | 3 | 4 |
-| **Total** | **174** | **60** | **39** | **75** |
+| **Total** | **175** | **60** | **40** | **75** |
 
 ## Gmail
 
@@ -336,6 +336,7 @@ requests for 5 minutes after a decision. Don't retry the same call; ask the user
 | `peek_list_pages` | read | `auto` | List the Peek pages this account can manage, newest first, with each page's link and who can open it. |
 | `peek_list_versions` | read | `auto` | List the versions of one Peek page you manage, newest first, with each version's size, time and link. |
 | `peek_get_comments` | read | `review` | Read the reviewers' comments on one Peek page, with what each comment is anchored to. |
+| `peek_get_page_html` | read | `review` | Read the HTML source of one Peek page, the latest version or the one you give, by its slug. |
 | `peek_get_stats` | read | `review` | Read how often one Peek page was opened, and the names visitors gave. |
 | `peek_list_grants` | read | `review` | List who can open one restricted Peek page: the people and Google groups granted access. |
 | `peek_add_comment` | write | `popup` | Post a comment on a Peek page under your own Peek account name, on the latest version or the one you give. |

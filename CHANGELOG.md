@@ -47,6 +47,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - A scoped token's personal-data boxes now cover `confluence_download_attachment` like `drive_download_file`: the reads box for an attachment returned inside the result, the exports and downloads box for one delivered as a link ([#1215](https://github.com/privacyfence/privacyfence/issues/1215)). A Confluence download is now delivered the way its approval said, inline or as a link.
 
+### Added
+
+- **Reading a Peek page's HTML.** The new `peek_get_page_html` tool returns the HTML of a page by its slug, the latest version or one you name, after a review card. It works for pages the account only views, needs Peek 0.19.0 or later, and a **Peek — page** *Read* rule now covers it (rules saved earlier gain it through **Update rule**).
+
 ## [8.2.6] - 2026-11-27
 
 ### Fixed

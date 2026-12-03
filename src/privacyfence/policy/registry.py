@@ -220,6 +220,7 @@ TOOL_TO_VERB: dict[str, Verb] = {
     "telegram_get_messages": Verb.READ,
     "peek_get_comments": Verb.READ,
     "peek_get_stats": Verb.READ,
+    "peek_get_page_html": Verb.READ,
     "peek_list_grants": Verb.READ,
     "peek_grant_access": Verb.UPDATE,
     "peek_revoke_access": Verb.UPDATE,
