@@ -72,12 +72,12 @@ approved under the reads box could hand out a link.
   small. That is what the card promised.
 - A reads-only token's download delivered as a link is still denied, and an inline approval that turns out
   too big for the result is refused instead of staged, also when the scan found nothing.
-- **Content that stays unscanned.** The pre-approval scan reads text extracted from text, PDF and Office
+- **Content that stays unscanned.** The pre-approval scan reads text extracted from text, PDF, .docx, .pptx and .xlsx
   attachments with a size above 0 and up to 5 MB and a successful preview. An image (there is no OCR), a
-  type other than text, PDF or Office, an empty file, a file over 5 MB, a file with no extractable text (for
+  type other than text, PDF, .docx, .pptx or .xlsx (older .doc, .xls and .ppt files included), an empty file, a file over 5 MB, a file with no extractable text (for
   example a PDF with no text layer) and a file whose preview failed all reach the gate with nothing scanned,
   and a covering token rule auto-accepts them whether or not either box is ticked. This was already true and
-  is not widened. The boxes are not a guarantee that the content was scanned.
+  is not widened. A zip is unscanned too: only the list of file names inside it is scanned. The boxes are not a guarantee that the content was scanned.
 - `allowed_unless_inline` now means a token with only the reads box for either download tool. Preflight
   warns for these tools with a reads-only token even when the run turns out inline, because `applies` is
   conservative (ADR 0216).
