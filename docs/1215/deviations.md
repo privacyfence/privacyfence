@@ -34,4 +34,5 @@ Every deviation from the plan is listed under its phase. "None." means the phase
 
 ## Finishing
 
-- pending
+- final: fix round: 6 fixed, 3 declined
+- final: scope disposition: no phase had out-of-scope paths, so nothing is accepted or reverted; the bot's QA fixture commit swapped placeholder ids in tests/fixtures/live/confluence/get_page.json (recorded under p3-retire)
