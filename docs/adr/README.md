@@ -432,3 +432,4 @@ Issues, PRs, commits, other ADRs. For a deleted source document: `git show <sha>
 | [0337](0337-an-organization-server-is-recognised-by-its-own-data.md) | An organization server is recognised by its own data | Accepted; amends 0302 |
 | [0338](0338-the-reads-flag-of-a-scoped-token-covers-drive-version-sheets-and-inline-download-reads.md) | The reads flag of a scoped token covers Drive version, Sheets and inline download reads | Accepted; amends 0254, 0173, 0216 |
 | [0339](0339-jira-parent-is-set-with-parent-key-and-epic-link-is-refused.md) | Jira parent is set with `parent_key` and Epic Link is refused | Accepted |
+| [0340](0340-peek-page-html-is-read-through-a-review-card-and-a-peek-page-read-rule.md) | Peek page HTML is read through a review card and a Peek page *Read* rule | Accepted; amends 0158 |
