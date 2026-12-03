@@ -25,6 +25,7 @@ Every deviation from the plan is listed under its phase. "None." means the phase
 - review: fix-1: design change decided by the owner during the run: main gained its own ADR 0340 (Peek page HTML) while this work ran, so our ADR was renumbered from 0340 to 0341 (file, index rows, Status lines of ADRs 0173, 0216 and 0338, the reference doc link and four code comments); plan sections 3.5 and 4, the p3 brief and the manifest final_checks still name 0340 because the pinned plan file is not edited
 - conflict: fix-1: merge with main conflicted in CHANGELOG.md and docs/adr/README.md (both sides added entries); resolved by keeping both, main entries first in the index
 - review: fix-1: the worker had no tld (empty plugin directory); the orchestrator ran roles required (none), verify, the docs-index check and spec validate
+- retry: fix-2: sent back after the first final review: the unscanned-content wording in ADR 0341 and docs/approvals-and-policy.md now lists images (no OCR), types other than text, PDF or Office, empty files, files over 5 MB, files with no extractable text and failed previews; worker had no tld, orchestrator ran roles required (none) and verify
 
 ## Final review
 
