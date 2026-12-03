@@ -139,6 +139,7 @@ other entry: there is no callback URL and no client secret.
 | `peek_list_pages` | Lists the pages the account manages, newest first | auto |
 | `peek_get_comments` | Reads a page's comments (the latest version, or one you name) | review |
 | `peek_get_stats` | Reads visit counts, and the names and times of recent visitors | review |
+| `peek_get_page_html` | Reads a page's HTML source (the latest version, or one you name), for any page the account may open | review |
 | `peek_list_versions` | Lists a page's versions, newest first, with size, time and link | auto |
 | `peek_list_grants` | Lists the people and Google groups granted access to a restricted page | review |
 | `peek_upload_page` | Publishes a page, or a new version of one | popup |
@@ -151,8 +152,11 @@ other entry: there is no callback URL and no client secret.
 
 See the [tools reference](tools-reference.md#peek) for every parameter and return value.
 
+`peek_get_page_html` needs Peek 0.19.0 or later. A **Peek — page** rule saved before it existed gains
+it through **Update rule** in Settings.
+
 - **Rules.** A **Peek — page** rule in **Settings → Auto-accept** names page slugs. *Read* lets
-  `peek_get_comments` and `peek_get_stats` run without a card for those pages, and *add* does
+  `peek_get_comments`, `peek_get_stats` and `peek_get_page_html` run without a card for those pages, and *add* does
   the same for `peek_upload_page` with one of those slugs, which publishes a new version. A rule
   never covers a new page, a visibility change, a rename or a delete, and the card has no "Always
   allow" button for Peek. Ticking **Let exports, downloads and page uploads carry personal data** on the

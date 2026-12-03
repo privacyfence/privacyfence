@@ -33,6 +33,12 @@ class TestMissingOperations:
         assert "grist_import_csv" in outdated.missing_tools(stale)
         assert outdated.missing_tools(stale) == ("grist_import_csv",)
 
+    def test_peek_page_read_rule_saved_before_the_html_tool_reports_it(self):
+        full = _rule("peek.page", ["dash"], [Verb.READ])
+        stale = _without(full, "peek.read_html")
+        assert outdated.missing_operations(stale) == {"peek.read_html"}
+        assert outdated.missing_tools(stale) == ("peek_get_page_html",)
+
     def test_a_complete_rule_reports_nothing(self):
         full = _rule("grist.document", ["DOC1"], [Verb.READ, Verb.ADD, Verb.UPDATE])
         assert outdated.missing_operations(full) == frozenset()

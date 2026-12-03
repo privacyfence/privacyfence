@@ -160,11 +160,11 @@ class TestRulesForCatalogueEntry:
     def test_no_catalogue_entry_carries_a_personal_data_label(self):
         assert not [e["id"] for e in catalogue.scope_catalogue() if "personal_data_label" in e]
 
-    def test_peek_page_read_compiles_comments_and_stats(self):
+    def test_peek_page_read_compiles_comments_stats_and_html(self):
         rules = catalogue.rules_for_catalogue_entry("peek.page", ["dash"], [Verb.READ])
         assert len(rules) == 1
         assert rules[0].predicate == "peek.page"
-        assert rules[0].operations == frozenset({"peek.read_comments", "peek.read_stats"})
+        assert rules[0].operations == frozenset({"peek.read_comments", "peek.read_stats", "peek.read_html"})
 
     def test_peek_page_rules_never_include_grant_operations(self):
         grant_ops = {"peek.read_grants", "peek.grant_access", "peek.revoke_access"}
@@ -335,7 +335,7 @@ _PRE_FIX_OPERATIONS = {
     ('miro.board', 'READ'): frozenset(['miro.get_items', 'miro.list_connectors', 'miro.list_items']),
     ('miro.board', 'ADD'): frozenset(['miro.create_connectors', 'miro.create_items']),
     ('miro.board', 'UPDATE'): frozenset(['miro.update_board', 'miro.update_items']),
-    ('peek.page', 'READ'): frozenset(['peek.read_comments', 'peek.read_stats']),
+    ('peek.page', 'READ'): frozenset(['peek.read_comments', 'peek.read_stats', 'peek.read_html']),
     ('peek.page', 'ADD'): frozenset(['peek.upload_page']),
     ('slack.direct_messages_to_me', 'READ'): frozenset(['slack.read_messages']),
     ('slack.group_chats', 'SEND'): frozenset(['slack.create_group_chat']),
