@@ -438,7 +438,7 @@ A Grist document rule, an approved-report rule, a Jira project search rule and a
 
 #### Letting personal data through
 
-The [PII check](#the-pii-check) keeps personal data out of the AI system's context. The tools below send their data to a file or to a page instead, and their result holds no row, so a scoped token can let them through:
+The [PII check](#the-pii-check) keeps personal data out of the AI system's context. The tools below send their data to a file or to a page instead, and their result holds no row (the Confluence attachment may also come back inside the result; see the second box), so a scoped token can let them through:
 
 | Scope | The token then lets through |
 |---|---|
