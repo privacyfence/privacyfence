@@ -21,6 +21,10 @@ Every deviation from the plan is listed under its phase. "None." means the phase
 - retry: worker reported blocked: workers have no tld installed (empty plugin directory), so the spec archive and the tld checks could not run there; a follow-up message confirmed it with raw diagnostics
 - review: owner decision taken during the run: the orchestrator ran tld ops spec archive, spec validate and the docs-index check itself on the p3 branch and committed the archive (commit acb2485dc) as part of p3; this is an exception to the orchestrator-does-no-phase-work rule, approved by the owner in the conversation
 - review: step 8 (qa-record-fixture dispatch) was not done by the worker; the orchestrator dispatches it after the merge; roles required found none; scope check found no out-of-scope paths
+- review: qa-record-fixture run https://github.com/privacyfence/privacyfence/actions/runs/47053188623 (confluence) succeeded and committed one fixture change outside any phase: tests/fixtures/live/confluence/get_page.json swaps two placeholder ids (qa-placeholder-id-1 and -2); read as docs/connector-qa.md says, no account identifier, tenant URL or private content, unrelated to this change, replay tests pass
+- review: fix-1: design change decided by the owner during the run: main gained its own ADR 0340 (Peek page HTML) while this work ran, so our ADR was renumbered from 0340 to 0341 (file, index rows, Status lines of ADRs 0173, 0216 and 0338, the reference doc link and four code comments); plan sections 3.5 and 4, the p3 brief and the manifest final_checks still name 0340 because the pinned plan file is not edited
+- conflict: fix-1: merge with main conflicted in CHANGELOG.md and docs/adr/README.md (both sides added entries); resolved by keeping both, main entries first in the index
+- review: fix-1: the worker had no tld (empty plugin directory); the orchestrator ran roles required (none), verify, the docs-index check and spec validate
 
 ## Final review
 
