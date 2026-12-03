@@ -1,6 +1,6 @@
 ## Why
 
-Issue #1215: a routine that holds a scoped token can download a Drive file when personal data is found, if the token's personal-data boxes allow it. The same routine cannot download a Confluence attachment: `confluence_download_attachment` is in no personal-data set, so a flagged attachment is denied even when a token rule covers it.
+Issue https://github.com/privacyfence/privacyfence/issues/1215: a routine that holds a scoped token can download a Drive file when personal data is found, if the token's personal-data boxes allow it. The same routine cannot download a Confluence attachment: `confluence_download_attachment` is in no personal-data set, so a flagged attachment is denied even when a token rule covers it.
 
 ## What Changes
 

@@ -149,6 +149,20 @@ The system SHALL evaluate a call made with a scoped token against only that toke
 - **WHEN** a token that allows personal data in reads calls `gmail_get_message` with a covering rule and the content matches the scan
 - **THEN** the call is auto-accepted with rule source "token" and the audit entry says personal data was detected
 
+#### Scenario: Confluence attachment returned inside the result
+- **WHEN** a token that allows personal data in reads, and not in exports, downloads a Confluence attachment that comes back inside the result, under a covering rule, and the content matches the scan
+- **THEN** the call is auto-accepted with rule source "token" and the audit entry says personal data was detected
+
+#### Scenario: Confluence attachment delivered as a link
+- **WHEN** a token that allows personal data in exports and downloads downloads a Confluence attachment that is delivered as a one-time link, under a covering rule, and the content matches the scan
+- **THEN** the call is auto-accepted with rule source "token"
+- **AND** a token that allows personal data only in reads is denied with `denied_scoped_token`
+
+#### Scenario: Delivery follows what the gate was told
+- **WHEN** a Confluence attachment download is approved as a link
+- **THEN** it is never returned inside the result, even when its real size turns out to fit the inline limit
+- **AND** an attachment approved as inline that turns out too big is delivered as a link, except for a token that allows personal data only in reads, which is refused
+
 ### Requirement: Every gated call leaves one audit entry
 The system SHALL write an audit entry for every gated call that records its decision (auto-accepted, approved, accepted via accept-all, accepted via temporary session, rejected, approval pending, denied unattended, denied scoped token, cancelled or error), the claimed reason, and the personal-data categories found, and SHALL record a cancelled call as "cancelled" when the client drops the request.
 
