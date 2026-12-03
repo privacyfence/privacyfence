@@ -133,6 +133,7 @@ Notes:
     `grist_export_records` and `grist_export_sql`;
   - `drive_download_file` when the file is delivered as a file (on an organization server a small
     file, up to about 75 KB by default, comes back inside the tool result instead, which the second box below covers);
+  - `confluence_download_attachment` when the attachment is delivered as a link (a small attachment comes back inside the tool result instead, which the second box below covers);
   - `peek_upload_page`.
 
   The box is on the token, not on the rule, so a run that uses your own token (not a scoped one)
@@ -145,6 +146,7 @@ Notes:
   - `slack_get_channel_history`, `slack_get_thread_replies` and `slack_search_messages`;
   - `drive_get_file_content`, `drive_get_revision_content` and `drive_sheets_get_values`;
   - `drive_download_file` when the file comes back inside the result (a download delivered as a link needs the first box).
+  - `confluence_download_attachment` when the attachment comes back inside the result (a download delivered as a link needs the first box).
 
   The scan still runs for these, and the audit log records what it found; the box only stops
   the run from being denied. `salesforce_run_report`, `grist_get_records` and the other reads
