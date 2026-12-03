@@ -49,7 +49,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- A scoped token's personal-data boxes now cover `confluence_download_attachment` like `drive_download_file`: the reads box for an attachment returned inside the result, the exports and downloads box for one delivered as a link ([#1215](https://github.com/privacyfence/privacyfence/issues/1215)). A Confluence download is now delivered the way its approval said, inline or as a link.
+- A scoped token's personal-data boxes now cover `confluence_download_attachment` like `drive_download_file`: the reads box for an attachment returned inside the result, the exports and downloads box for one delivered as a link ([#1215](https://github.com/privacyfence/privacyfence/issues/1215)). A Confluence download is now delivered the way its approval said: a link approval is no longer returned inline for a small file, and a reads-only token is refused rather than given a link when the attachment is too big for the result.
 
 ## [8.2.6] - 2026-11-27
 
