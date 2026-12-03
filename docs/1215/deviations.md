@@ -5,7 +5,9 @@ Every deviation from the plan is listed under its phase. "None." means the phase
 
 ## p1-gate-and-connector
 
-- pending
+- worker: none reported by the worker
+- retry: worker reported status blocked only because of the already-known test_code_no_history failure on the plan-authored openspec proposal and because tld was unavailable to it; the code was complete, so the orchestrator reviewed, ran the acceptance commands itself and merged without a retry
+- review: orchestrator ran roles required (none) and verify; scope check found no out-of-scope paths
 
 ## p2-user-texts
 
