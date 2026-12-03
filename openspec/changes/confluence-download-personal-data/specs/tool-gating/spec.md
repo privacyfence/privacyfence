@@ -21,7 +21,6 @@ The system SHALL evaluate a call made with a scoped token against only that toke
 - **AND** a token that allows personal data only in reads is denied with `denied_scoped_token`
 
 #### Scenario: Delivery follows what the gate was told
-- **WHEN** a Confluence attachment download is approved as a link or as inline
-- **THEN** it is delivered that way even when its real size turns out to fit or not fit the inline limit
-- **AND** a token that allows personal data only in reads is refused, not given a link, when an attachment approved as inline turns out too big
-
+- **WHEN** a Confluence attachment download is approved as a link
+- **THEN** it is never returned inside the result, even when its real size turns out to fit the inline limit
+- **AND** an attachment approved as inline that turns out too big is delivered as a link, except for a token that allows personal data only in reads, which is refused
