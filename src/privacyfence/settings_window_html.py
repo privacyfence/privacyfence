@@ -1492,14 +1492,14 @@ _JS = r"""
     var stPdLabel = 'Let exports, downloads and page uploads carry personal data';
     html += '<div class="pf-chips pf-caps-row"><div class="pf-chip' + (stPdOn ? ' on' : '') + '" role="checkbox" aria-checked="' +
       (stPdOn ? 'true' : 'false') + '" tabindex="0" aria-label="' + esc(stPdLabel) + '" data-st-personal-data="1">' + esc(stPdLabel) + '</div></div>';
-    html += '<div class="pf-hint">Only for calls made with this token, and only for Drive downloads delivered as a file, Grist, ' +
+    html += '<div class="pf-hint">Only for calls made with this token, and only for Drive file and Confluence attachment downloads delivered as a file or a link, Grist, ' +
       'Salesforce and Jira exports, and Peek page uploads. Other calls still stop for review when personal data is found.</div>';
     var stPdrOn = !!ui.stPersonalDataReads;
     var stPdrLabel = 'Let reads return personal data';
     html += '<div class="pf-chips pf-caps-row"><div class="pf-chip' + (stPdrOn ? ' on' : '') + '" role="checkbox" aria-checked="' +
       (stPdrOn ? 'true' : 'false') + '" tabindex="0" aria-label="' + esc(stPdrLabel) + '" data-st-personal-data-reads="1">' + esc(stPdrLabel) + '</div></div>';
     html += '<div class="pf-hint">Applies only to calls made with this token, and only to Gmail message and thread reads, Slack ' +
-      'channel, thread and search reads, Drive file content, file version and Sheets value reads, and Drive downloads returned inside the result, that one of the token\'s rules covers. The personal-data scan still runs and the audit log ' +
+      'channel, thread and search reads, Drive file content, file version and Sheets value reads, and Drive file and Confluence attachment downloads returned inside the result, that one of the token\'s rules covers. The personal-data scan still runs and the audit log ' +
       'records what it found, but the AI system receives the content. Other calls still stop for review when personal data is found.</div>';
     html += '<div><div class="pf-link" role="button" tabindex="0" aria-label="Add the tools these rules cover" data-st-add-covered="1">Add the tools these rules cover</div></div>';
     html += '<div><div class="button primary" role="button" tabindex="0" aria-label="Create token" data-st-create="1">Create token</div></div>';
