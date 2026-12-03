@@ -4,7 +4,7 @@
 
 Accepted — 2026-11-23. Implemented.
 Amends ADR 0254, ADR 0173 and ADR 0216. Relates to ADR 0157 and 0219.
-Amended by [ADR 0340](0340-a-scoped-tokens-personal-data-boxes-cover-confluence-attachment-downloads.md): `confluence_download_attachment` joins `PERSONAL_DATA_INLINE_READ_TOOLS`; the reads-only inline predicate is shared with Confluence.
+Amended by [ADR 0341](0341-a-scoped-tokens-personal-data-boxes-cover-confluence-attachment-downloads.md): `confluence_download_attachment` joins `PERSONAL_DATA_INLINE_READ_TOOLS`; the reads-only inline predicate is shared with Confluence.
 
 ## Context
 

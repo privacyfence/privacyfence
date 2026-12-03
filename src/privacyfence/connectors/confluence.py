@@ -539,7 +539,7 @@ class ConfluenceConnector(Connector):
                 ),
             }
         details = "The attachment above will be delivered as described above."
-        # The estimate the gate is told about is binding (ADR 0157, 0340): an attachment approved as
+        # The estimate the gate is told about is binding (ADR 0157, 0341): an attachment approved as
         # a link is never returned inline, and a reads-only token is refused instead of given a link.
         inline_approved = delivery == "inline_base64"
         reads_only = reads_only_inline_download(delivery)
@@ -617,7 +617,7 @@ class ConfluenceConnector(Connector):
         prefetch cap (5MB) can be larger than inline_max_bytes, so a
         fresh fetch is sometimes needed here, and a prefetched attachment
         can still go out as a link. ``allow_inline`` and ``allow_staged`` make the
-        delivery the gate was told about binding (ADR 0340)."""
+        delivery the gate was told about binding (ADR 0341)."""
         if (not cfg.allow_disk_staging or not allow_staged) and not (
             allow_inline and cfg.fits_inline(attachment.size, attachment.name, attachment.media_type)
         ):
