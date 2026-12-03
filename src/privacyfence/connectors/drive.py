@@ -24,11 +24,11 @@ from ..drive_client import (
 from ..drive_tags import normalise_tag, parse_tag_list
 from ..google_errors import unavailable_error
 from ..drive_listing_grants import FOLDER_MIME, ListingGrants
-from ..gate import current_reason, gated_call, rule_values
+from ..gate import current_reason, gated_call, reads_only_inline_download, rule_values
 from ..org_mode import DownloadDeliveryConfig, base64_length
 from ..principal import current_principal
 from ..privacy_filter import apply_list, apply_text, category_policy
-from ..scoped_tokens import REVOKED_SCOPE, current_token_scope
+from ..scoped_tokens import current_token_scope
 from ..text_extraction import EXTRACTABLE_MIME_TYPES, extract_text, guess_mime_type, is_prefetch_worthy, preview_blocks_for
 
 logger = logging.getLogger(__name__)
@@ -1441,11 +1441,7 @@ class DriveConnector(Connector):
         # A token with only allow_personal_data_reads is covered for an inline download, not for a
         # link (ADR 0173, 0338): when the real bytes turn out too big for the result, refuse
         # instead of staging a link the gate never cleared.
-        token_scope = current_token_scope()
-        reads_only = (
-            delivery == "inline_base64" and token_scope is not None and token_scope is not REVOKED_SCOPE
-            and token_scope.allow_personal_data_reads and not token_scope.allow_personal_data
-        )
+        reads_only = reads_only_inline_download(delivery)
 
         # Gate before any delivery: gated_call raises on denial, and only a decision made here
         # should ever cause the file to be handed out. Mirrors gmail.py's _download_attachment.

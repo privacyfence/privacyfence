@@ -107,7 +107,7 @@ def _pii_gate(gate: str, tool: str) -> tuple[str, str]:
         return "applies", f"the token does not allow personal data, so the personal-data scan applies to {tool}"
     if tool not in PERSONAL_DATA_RULE_TOOLS:
         return "applies", f"the token's personal-data allowance does not cover {tool}, so the personal-data scan applies"
-    if tool == "drive_download_file":
+    if tool in PERSONAL_DATA_INLINE_READ_TOOLS:
         return "allowed_unless_inline", ""
     return "allowed_by_token", ""
 

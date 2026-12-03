@@ -2667,6 +2667,130 @@ class TestPersonalDataRules:
         assert popups == []
         assert [e["decision"] for e in read_audit_entries(audit_dir)] == ["denied_scoped_token"]
 
+    @classmethod
+    def _install_confluence_space(cls, monkeypatch) -> PolicyRule:
+        return cls._install(
+            monkeypatch, predicate="approved_space_keys", value=("ENG",), operation="confluence.download_attachment",
+        )
+
+    @staticmethod
+    def _confluence_download(**overrides):
+        raw = overrides.pop("raw_data", {"space_key": "ENG"})
+        return gate.gated_call(**base_kwargs(
+            connector="confluence", tool="confluence_download_attachment", gate="review",
+            raw_data=raw, args={"page_id": "p1", "attachment_name": "report.pdf"},
+            pii_scan_text=TestPersonalDataRules.PII_TEXT, **overrides,
+        ))
+
+    def _reads_only_confluence_token(self, rule: PolicyRule) -> ScopedToken:
+        return dataclasses.replace(
+            self._token(rule, "confluence_download_attachment", allow_personal_data=False),
+            allow_personal_data_reads=True,
+        )
+
+    async def test_flag_applies_to_confluence_download_delivered_as_a_link(self, monkeypatch, audit_dir):
+        rule = self._install_confluence_space(monkeypatch)
+        popups = []
+        monkeypatch.setattr(gate, "show_read_popup", lambda *a, **k: (popups.append(a) or "deny", None))
+
+        with scoped_tokens.token_scope(self._token(rule, "confluence_download_attachment")):
+            result = await self._confluence_download()
+
+        assert result is FILTERED
+        assert popups == []
+        [entry] = read_audit_entries(audit_dir)
+        assert entry["decision"] == "auto_accepted"
+        assert entry["rule_id"] == rule.id
+        assert entry["allowed_by"] == "token_rule"
+        assert entry["pii_detected"] is True
+
+    async def test_confluence_inline_download_keeps_the_scan_with_only_the_exports_flag(self, monkeypatch, audit_dir):
+        rule = self._install_confluence_space(monkeypatch)
+        popups = []
+        monkeypatch.setattr(gate, "show_read_popup", lambda *a, **k: (popups.append(a) or "deny", None))
+
+        with scoped_tokens.token_scope(self._token(rule, "confluence_download_attachment")):
+            with pytest.raises(gate.GateDeniedError, match="scoped token"):
+                await self._confluence_download(content_reaches_result=True)
+
+        assert popups == []
+        assert [e["decision"] for e in read_audit_entries(audit_dir)] == ["denied_scoped_token"]
+
+    async def test_reads_flag_lets_an_inline_confluence_download_through(self, monkeypatch, audit_dir):
+        rule = self._install_confluence_space(monkeypatch)
+        popups = []
+        monkeypatch.setattr(gate, "show_read_popup", lambda *a, **k: (popups.append(a) or "deny", None))
+
+        with scoped_tokens.token_scope(self._reads_only_confluence_token(rule)):
+            result = await self._confluence_download(content_reaches_result=True)
+
+        assert result is FILTERED
+        assert popups == []
+        [entry] = read_audit_entries(audit_dir)
+        assert entry["decision"] == "auto_accepted"
+        assert entry["pii_detected"] is True
+        assert entry["rule_id"] == rule.id
+        assert entry["allowed_by"] == "token_rule"
+
+    async def test_reads_flag_alone_does_not_lift_a_confluence_download_delivered_as_a_link(self, monkeypatch, audit_dir):
+        rule = self._install_confluence_space(monkeypatch)
+        popups = []
+        monkeypatch.setattr(gate, "show_read_popup", lambda *a, **k: (popups.append(a) or "deny", None))
+
+        with scoped_tokens.token_scope(self._reads_only_confluence_token(rule)):
+            with pytest.raises(gate.GateDeniedError, match="scoped token"):
+                await self._confluence_download(content_reaches_result=False)
+
+        assert popups == []
+        assert [e["decision"] for e in read_audit_entries(audit_dir)] == ["denied_scoped_token"]
+
+    async def test_reads_flag_does_not_lift_an_inline_confluence_download_from_an_uncovered_space(
+        self, monkeypatch, audit_dir,
+    ):
+        rule = self._install_confluence_space(monkeypatch)
+        popups = []
+        monkeypatch.setattr(gate, "show_read_popup", lambda *a, **k: (popups.append(a) or "deny", None))
+
+        with scoped_tokens.token_scope(self._reads_only_confluence_token(rule)):
+            with pytest.raises(gate.GateDeniedError):
+                await self._confluence_download(
+                    raw_data={"space_key": "OPS"}, content_reaches_result=True,
+                )
+
+        assert popups == []
+        assert [e["decision"] for e in read_audit_entries(audit_dir)] == ["denied_scoped_token"]
+
+    @pytest.mark.parametrize(
+        ("scope_kind", "delivery", "expected"),
+        [
+            ("none", "inline_base64", False),
+            ("revoked", "inline_base64", False),
+            ("reads", "inline_base64", True),
+            ("reads", "staged_link", False),
+            ("both", "inline_base64", False),
+            ("exports", "inline_base64", False),
+        ],
+    )
+    def test_reads_only_inline_download_predicate(self, scope_kind, delivery, expected):
+        base = _scoped_token(tools=("confluence_download_attachment",))
+        scopes = {
+            "reads": dataclasses.replace(base, allow_personal_data_reads=True, allow_personal_data=False),
+            "both": dataclasses.replace(base, allow_personal_data_reads=True, allow_personal_data=True),
+            "exports": dataclasses.replace(base, allow_personal_data_reads=False, allow_personal_data=True),
+        }
+        if scope_kind == "none":
+            assert gate.reads_only_inline_download(delivery) is expected
+        elif scope_kind == "revoked":
+            with scoped_tokens.token_scope(scoped_tokens.REVOKED_SCOPE):
+                assert gate.reads_only_inline_download(delivery) is expected
+        else:
+            with scoped_tokens.token_scope(scopes[scope_kind]):
+                assert gate.reads_only_inline_download(delivery) is expected
+
+    def test_denial_text_names_confluence_attachment_downloads(self):
+        text = gate._pii_denial_text("this call uses a scoped token", ["email"])
+        assert "Drive file and Confluence attachment downloads" in text
+
     async def test_flagged_token_lets_a_peek_page_upload_with_pii_through(self, monkeypatch, audit_dir):
         rule = self._install(monkeypatch, predicate="peek.page", value=("dash",), operation="peek.upload_page")
         popups = []

@@ -810,8 +810,9 @@ class TestCheckPolicy:
         assert result["pii_gate"] == "applies"
         assert "not made with a scoped token" in result["pii_gate_detail"]
 
-    def test_pii_gate_allowed_unless_inline_for_drive_download(self):
-        result = self._pii("drive", "drive_download_file", self._token(allow_personal_data=True))
+    @pytest.mark.parametrize(("connector", "tool"), [("drive", "drive_download_file"), ("confluence", "confluence_download_attachment")])
+    def test_pii_gate_allowed_unless_inline_for_drive_download(self, connector, tool):
+        result = self._pii(connector, tool, self._token(allow_personal_data=True))
         assert (result["pii_gate"], result["pii_gate_detail"]) == ("allowed_unless_inline", "")
 
     def test_pii_gate_popup_upload_tools(self):
@@ -848,16 +849,18 @@ class TestCheckPolicy:
         denied = self._pii("drive", "drive_get_file_content", self._reads_token(reads=False, exports=True))
         assert denied["pii_gate"] == "applies"
 
-    def test_pii_gate_for_drive_download_with_only_the_reads_flag(self):
-        result = self._pii("drive", "drive_download_file", self._reads_token(reads=True))
+    @pytest.mark.parametrize(("connector", "tool"), [("drive", "drive_download_file"), ("confluence", "confluence_download_attachment")])
+    def test_pii_gate_for_drive_download_with_only_the_reads_flag(self, connector, tool):
+        result = self._pii(connector, tool, self._reads_token(reads=True))
         assert result["pii_gate"] == "applies"
         assert result["pii_gate_detail"] == (
-            "the token allows personal data in drive_download_file only when the file comes back inside the result, "
+            f"the token allows personal data in {tool} only when the file comes back inside the result, "
             "so the personal-data scan applies to a download delivered as a link"
         )
 
-    def test_pii_gate_for_drive_download_with_both_flags(self):
-        result = self._pii("drive", "drive_download_file", self._reads_token(reads=True, exports=True))
+    @pytest.mark.parametrize(("connector", "tool"), [("drive", "drive_download_file"), ("confluence", "confluence_download_attachment")])
+    def test_pii_gate_for_drive_download_with_both_flags(self, connector, tool):
+        result = self._pii(connector, tool, self._reads_token(reads=True, exports=True))
         assert (result["pii_gate"], result["pii_gate_detail"]) == ("allowed_by_token", "")
 
     def test_pii_gate_is_allowed_by_token_for_drive_revision_and_sheets_reads_with_the_reads_flag(self):
@@ -880,6 +883,8 @@ class TestCheckPolicy:
 
         assert PERSONAL_DATA_INLINE_READ_TOOLS <= PERSONAL_DATA_RULE_TOOLS
         assert not PERSONAL_DATA_INLINE_READ_TOOLS & PERSONAL_DATA_READ_TOOLS
+        assert "confluence_download_attachment" in PERSONAL_DATA_INLINE_READ_TOOLS
+        assert TOOL_TO_GATE["confluence_download_attachment"] == "review"
 
         for tool in PERSONAL_DATA_READ_TOOLS:
             assert TOOL_TO_GATE[tool] == "review", tool
