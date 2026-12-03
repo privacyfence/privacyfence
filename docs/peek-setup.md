@@ -13,7 +13,7 @@ people connect with Peek's own device sign-in, the flow `peek login` uses.
   access token, which posts the comment under that account's own name and answers with the new
   comment. The endpoint is part of Peek: a Peek server without it answers 404 or 405, and
   `peek_add_comment` fails with a message saying so (ADR [0153](adr/0153-peek-comments-are-posted-only-through-the-account-comment-endpoint.md)).
-  Every other tool works with any Peek server.
+  Every other tool except `peek_get_page_html` (Peek 0.19.0 or later) works with any Peek server.
 
 ## Users connect
 
@@ -180,7 +180,7 @@ it through **Update rule** in Settings.
 - A rename can change a page's slug. Old links keep redirecting in browsers, but the other Peek
   tools answer "no such page" for the old slug; use the slug the rename returns, or
   `peek_list_pages`.
-- Peek's API cannot read a page's HTML back, so no tool does.
+- `peek_get_page_html` returns a page's source cut to 100,000 characters, with `truncated` true when the page is longer. Don't publish a cut copy back.
 
 ## Privacy
 
@@ -188,6 +188,7 @@ it through **Update rule** in Settings.
   [0154](adr/0154-peek-visit-stats-carry-names-and-times-never-ip-addresses.md)).
 - Grant email addresses are shown on the review card and the approval cards, and are personal data.
 - Every approval card names the Peek server it will talk to.
+- `peek_get_page_html` shows the page's visible text and its HTML source on the review card; the whole source is scanned for personal data, and nothing logs or audits page content (ADR [0340](adr/0340-peek-page-html-is-read-through-a-review-card-and-a-peek-page-read-rule.md)).
 - A token is sent only to the server it was issued for, over `https` (or loopback `http`), and
   redirects are never followed.
 - A published page is approved with its visible text first and then its whole HTML source, because
