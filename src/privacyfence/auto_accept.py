@@ -415,7 +415,7 @@ TOOL_TO_GATE: dict[str, str] = {
     "miro_update_board":               "popup",
 }
 
-# The tools a scoped token's allow_personal_data flag applies to (ADR 0173): each one's result carries no
+# The tools a scoped token's allow_personal_data flag applies to (ADR 0173, 0341): each one's result carries no
 # row (the data goes to a file or to a page the user's own rule names), so the PII scan, which
 # guards the model's context, is not what protects their data.
 PERSONAL_DATA_RULE_TOOLS: frozenset[str] = frozenset({
@@ -426,6 +426,7 @@ PERSONAL_DATA_RULE_TOOLS: frozenset[str] = frozenset({
     "assets_export_objects",
     "peek_upload_page",
     "drive_download_file",
+    "confluence_download_attachment",
 })
 
 # Reads whose content reaches the AI system by design, which a token's allow_personal_data_reads flag
@@ -442,8 +443,11 @@ PERSONAL_DATA_READ_TOOLS: frozenset[str] = frozenset({
 })
 
 # Tools in PERSONAL_DATA_RULE_TOOLS whose result can also carry the content itself (an inline
-# download): allow_personal_data_reads covers that inline case, allow_personal_data the rest (ADR 0338).
-PERSONAL_DATA_INLINE_READ_TOOLS: frozenset[str] = frozenset({"drive_download_file"})
+# download): allow_personal_data_reads covers that inline case, allow_personal_data the rest (ADR 0338, 0341).
+PERSONAL_DATA_INLINE_READ_TOOLS: frozenset[str] = frozenset({
+    "drive_download_file",
+    "confluence_download_attachment",
+})
 
 # Popup-gate tools whose payload is scanned too (the gate's upload scan): drive_upload_file's can be
 # external content the model never read, peek_upload_page's is the page body.

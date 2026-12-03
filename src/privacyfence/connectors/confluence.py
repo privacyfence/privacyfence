@@ -21,7 +21,7 @@ from ..audit_log import AuditEntry, current_week, get_audit_logger
 from ..confluence_client import ConfluenceClient, ConfluenceClientError
 from ..connector import Connector, ToolParam, ToolSpec
 from ..download_staging import get_download_staging_store
-from ..gate import current_reason, gated_call
+from ..gate import current_reason, gated_call, reads_only_inline_download
 from ..html_to_text import html_to_markdown
 from ..org_mode import DownloadDeliveryConfig, base64_length
 from ..principal import current_principal
@@ -539,6 +539,10 @@ class ConfluenceConnector(Connector):
                 ),
             }
         details = "The attachment above will be delivered as described above."
+        # The estimate the gate is told about is binding (ADR 0157, 0341): an attachment approved as
+        # a link is never returned inline, and a reads-only token is refused instead of given a link.
+        inline_approved = delivery == "inline_base64"
+        reads_only = reads_only_inline_download(delivery)
 
         # Confluence's attachment download link has no partial/range fetch --
         # previewing or PII-scanning means fully fetching the attachment
@@ -595,11 +599,15 @@ class ConfluenceConnector(Connector):
             my_account_id=self.my_account_id,
             args={"page_id": page_id, "attachment_name": attachment_name},
             delivery=delivery,
+            content_reaches_result=inline_approved,
         )
-        return await self._deliver_org_attachment(page_id, attachment, fetched_bytes, cfg)
+        return await self._deliver_org_attachment(
+            page_id, attachment, fetched_bytes, cfg, allow_inline=inline_approved, allow_staged=not reads_only,
+        )
 
     async def _deliver_org_attachment(
         self, page_id: str, attachment: Any, fetched_bytes: bytes | None, cfg: DownloadDeliveryConfig,
+        allow_inline: bool, allow_staged: bool = True,
     ) -> Any:
         """org mode's own delivery, once approval is granted -- see
         connectors/drive.py's _deliver_org_download for the shared
@@ -608,9 +616,10 @@ class ConfluenceConnector(Connector):
         the same attachment from Confluence a second time -- but that
         prefetch cap (5MB) can be larger than inline_max_bytes, so a
         fresh fetch is sometimes needed here, and a prefetched attachment
-        can still go out as a link."""
-        if not cfg.allow_disk_staging and not cfg.fits_inline(
-            attachment.size, attachment.name, attachment.media_type,
+        can still go out as a link. ``allow_inline`` and ``allow_staged`` make the
+        delivery the gate was told about binding (ADR 0341)."""
+        if (not cfg.allow_disk_staging or not allow_staged) and not (
+            allow_inline and cfg.fits_inline(attachment.size, attachment.name, attachment.media_type)
         ):
             raise RuntimeError(cfg.over_inline_limit_message("This attachment", attachment.size))
 
@@ -619,11 +628,12 @@ class ConfluenceConnector(Connector):
         )
         size_bytes = len(data)
 
-        inline = cfg.inline_result(attachment.name, attachment.media_type, data)
-        if inline is not None:
-            return inline
+        if allow_inline:
+            inline = cfg.inline_result(attachment.name, attachment.media_type, data)
+            if inline is not None:
+                return inline
 
-        if not cfg.allow_disk_staging:
+        if not cfg.allow_disk_staging or not allow_staged:
             raise RuntimeError(cfg.over_inline_limit_message(f"\"{attachment.name}\"", size_bytes))
 
         token = await asyncio.to_thread(

@@ -629,7 +629,7 @@ class TestScopedTokensSection:
     def test_the_form_offers_the_personal_data_checkbox_and_the_list_shows_its_badge(self):
         html = build_html(_make_state(), scoped_tokens=self.DATA)
         assert "Let exports, downloads and page uploads carry personal data" in html
-        assert "Only for calls made with this token, and only for Drive downloads delivered as a file, Grist, " in html
+        assert "Only for calls made with this token, and only for Drive file and Confluence attachment downloads delivered as a file or a link, Grist, " in html
         assert "Other calls still stop for review when personal data is found." in html
         assert "allow_personal_data: !!ui.stPersonalData" in html
         assert "personal data allowed" in html
@@ -639,7 +639,7 @@ class TestScopedTokensSection:
         assert "Let reads return personal data" in html
         assert 'data-st-personal-data-reads="1"' in html
         assert "Applies only to calls made with this token, and only to Gmail message and thread reads, Slack " in html
-        assert "Sheets value reads, and Drive downloads returned inside the result, that one of the token\\'s rules covers. The personal-data scan still runs" in html
+        assert "Sheets value reads, and Drive file and Confluence attachment downloads returned inside the result, that one of the token\\'s rules covers. The personal-data scan still runs" in html
         assert "but the AI system receives the content." in html
         assert "ui.stPersonalDataReads = !ui.stPersonalDataReads" in html
 
