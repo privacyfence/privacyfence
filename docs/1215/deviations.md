@@ -17,7 +17,10 @@ Every deviation from the plan is listed under its phase. "None." means the phase
 
 ## p3-retire
 
-- pending
+- worker: proposal.md of the spec change cites issue 1215 by its full URL instead of the bare number, so the no-history guard passes (orchestrator instruction added to the brief)
+- retry: worker reported blocked: workers have no tld installed (empty plugin directory), so the spec archive and the tld checks could not run there; a follow-up message confirmed it with raw diagnostics
+- review: owner decision taken during the run: the orchestrator ran tld ops spec archive, spec validate and the docs-index check itself on the p3 branch and committed the archive (commit acb2485dc) as part of p3; this is an exception to the orchestrator-does-no-phase-work rule, approved by the owner in the conversation
+- review: step 8 (qa-record-fixture dispatch) was not done by the worker; the orchestrator dispatches it after the merge; roles required found none; scope check found no out-of-scope paths
 
 ## Final review
 
