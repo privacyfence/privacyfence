@@ -15,6 +15,9 @@ docs:
     - CONTRIBUTING.md
     - docs/coding-and-testing-guidelines.md
   plan_dir: docs/
+  index: docs/README.md
+  adr_dir: docs/adr
+  adr_index: docs/adr/README.md
   adr_bar: CONTRIBUTING.md#decisions-plans-and-adrs
   changelog:
     file: CHANGELOG.md
@@ -114,6 +117,18 @@ release:
     - path: .tld/release-version
       pattern: '^(\d+\.\d+\.\d+)$'
 
+roles:
+  disable: [website-maintainer]
+  required:
+    - {role: test-architect, at: [make_plan], blocking: false}
+    - {role: tech-writer, at: [dod], blocking: false}
+
+spec:
+  version: "2.1.0"
+
+sysml:
+  subset: 1
+
 stacks: [python]
 
 project_steward: .claude/skills/steward/SKILL.md
@@ -137,3 +152,12 @@ deps:
     - when: ["pyproject.toml"]
       run: "scripts/update_dependency_locks.sh"
       lockfiles: ["requirements/*.lock.txt"]
+    - when: ["n8n/package.json"]
+      run: "npm install --package-lock-only --ignore-scripts --prefix n8n"
+      lockfiles: ["n8n/package-lock.json"]
+    - when: ["cloudflare/oauth-relay/package.json"]
+      run: "npm install --package-lock-only --ignore-scripts --prefix cloudflare/oauth-relay"
+      lockfiles: ["cloudflare/oauth-relay/package-lock.json"]
+    - when: ["tests/integration/ai_clients/package.json"]
+      run: "npm install --package-lock-only --ignore-scripts --prefix tests/integration/ai_clients"
+      lockfiles: ["tests/integration/ai_clients/package-lock.json"]

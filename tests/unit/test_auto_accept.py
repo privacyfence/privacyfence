@@ -159,6 +159,11 @@ class TestToolToGate:
     def test_popup_tool(self):
         assert TOOL_TO_GATE["gmail_create_draft"] == "popup"
 
+    def test_peek_page_html_is_review_and_not_a_personal_data_read(self):
+        assert TOOL_TO_GATE["peek_get_page_html"] == "review"
+        assert "peek_get_page_html" not in auto_accept.PERSONAL_DATA_READ_TOOLS
+        assert "peek_get_page_html" not in auto_accept.PERSONAL_DATA_RULE_TOOLS
+
 
 # --------------------------------------------------------------------------- #
 # Drive/Sheets/Docs operation-key lists: policy.resource_registry.

@@ -4,6 +4,8 @@
 
 Accepted — 2026-10-11. Implemented.
 
+Amended by [ADR 0340](0340-peek-page-html-is-read-through-a-review-card-and-a-peek-page-read-rule.md).
+
 ## Context
 
 No auto-accept scope covered a Peek tool, so a scheduled run that refreshes a dashboard needed a

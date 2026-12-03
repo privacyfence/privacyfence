@@ -914,13 +914,15 @@ https://mcp.framer.com/mcp`), restart, and check:
 
 - **Connect.** Signing in with the device flow works in Settings and on `/connect`, and the
   password is never shown.
-- **Review cards.** `peek_get_comments`, `peek_get_stats` and `peek_list_grants` prompt for review; the stats card shows
+- **Review cards.** `peek_get_comments`, `peek_get_stats`, `peek_get_page_html` and `peek_list_grants` prompt for review; the stats card shows
   visitor names and times, with no IP address.
 - **Popup cards.** `peek_upload_page`, `peek_set_visibility`, `peek_grant_access`,
   `peek_revoke_access`, `peek_rename_page` and `peek_delete_page` each name the server.
   `peek_list_versions` runs without a card (auto).
 - **Comments.** `peek_add_comment` posts under the QA account's name, not as `anonymous`. A Peek server
   without the account comment endpoint answers 404 or 405, and the tool says so.
+- **HTML.** `peek_get_page_html` returns the QA page's source with `truncated` false; needs a QA Peek
+  server on 0.19.0 or later.
 
 ### Jira checks
 

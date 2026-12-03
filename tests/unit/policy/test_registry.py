@@ -283,6 +283,7 @@ _VERB_MATRIX: dict[str, Verb] = {
     "telegram_get_messages": Verb.READ,
     "peek_get_comments": Verb.READ,
     "peek_get_stats": Verb.READ,
+    "peek_get_page_html": Verb.READ,
     "peek_list_grants": Verb.READ,
     "peek_grant_access": Verb.UPDATE,
     "peek_revoke_access": Verb.UPDATE,
@@ -312,7 +313,7 @@ _VERB_MATRIX: dict[str, Verb] = {
 
 
 def test_tool_to_verb_matches_the_verb_matrix():
-    assert len(_VERB_MATRIX) == 114
+    assert len(_VERB_MATRIX) == 115
     assert TOOL_TO_VERB == _VERB_MATRIX
 
 

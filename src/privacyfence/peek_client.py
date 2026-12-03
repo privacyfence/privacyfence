@@ -116,7 +116,14 @@ def _detail(response: requests.Response) -> str:
     return error[:200] if isinstance(error, str) and error else "no detail"
 
 
-def _send(session: requests.Session, method: str, url: str, host: str, **kwargs: Any) -> requests.Response:
+def _send(
+    session: requests.Session,
+    method: str,
+    url: str,
+    host: str,
+    expect_json: bool = True,
+    **kwargs: Any,
+) -> requests.Response:
     """One request and the error mapping shared by sign-in and the client."""
     try:
         response = session.request(method, url, timeout=REQUEST_TIMEOUT_SECONDS, allow_redirects=False, **kwargs)
@@ -153,6 +160,8 @@ def _send(session: requests.Session, method: str, url: str, host: str, **kwargs:
         raise PeekClientError(f"Peek refused the file (HTTP 415): {detail}", status=status, detail=detail)
     if not 200 <= status < 300:
         raise PeekClientError(f"Peek API error (HTTP {status}): {detail}", status=status, detail=detail)
+    if not expect_json:
+        return response
     try:
         response.json()
     except ValueError as exc:
@@ -506,6 +515,13 @@ class PeekClient:
         response = _send(self._session, method, self._base_url + path, self.host, headers=headers, **kwargs)
         return response.json()
 
+    def _request_text(self, method: str, path: str) -> requests.Response:
+        """Like ``_request`` for an answer that is not JSON; returns the response."""
+        headers = {"Authorization": f"Bearer {self._token}"}
+        return _send(
+            self._session, method, self._base_url + path, self.host, expect_json=False, headers=headers
+        )
+
     def check_connection(self) -> str:
         self._request("GET", "/api/uploads")
         return self.host
@@ -524,6 +540,49 @@ class PeekClient:
             f"No Peek page {slug!r} among the pages this account can manage. "
             "It may have been renamed or deleted: call peek_list_pages to see the current slugs."
         )
+
+    def get_page_details(self, slug: str) -> PeekPage:
+        """One page by slug, also a page the account only views (Peek 0.19.0 or later)."""
+        validate_slug(slug)
+        try:
+            data = self._request("GET", f"/api/uploads/{slug}")
+        except PeekClientError as exc:
+            if exc.status == 404 and exc.detail == "no detail":
+                raise PeekClientError(
+                    "This Peek server is older than 0.19.0, which added reading a page's HTML. "
+                    "Ask the Peek admin to update Peek.",
+                    status=404,
+                ) from exc
+            if exc.status == 404 and exc.detail.startswith("page was renamed"):
+                raise PeekClientError(
+                    f"Peek says: {exc.detail}. Use that slug.", status=404, detail=exc.detail
+                ) from exc
+            raise
+        return _page(_as_dict(data))
+
+    def get_page_html(self, slug: str, version: int = 0) -> str:
+        """The stored HTML of one version; version 0 means the latest."""
+        validate_slug(slug)
+        which = "latest" if version <= 0 else str(version)
+        try:
+            response = self._request_text("GET", f"/api/uploads/{slug}/versions/{which}/html")
+        except PeekClientError as exc:
+            if version > 0 and exc.status == 404 and exc.detail == "version not found":
+                raise PeekClientError(
+                    f"Peek has no version {version} of this page (HTTP 404). Retention may have removed it.",
+                    status=404,
+                    detail=exc.detail,
+                ) from exc
+            raise
+        content = response.content
+        if len(content) > UPLOAD_MAX_BYTES:
+            raise PeekClientError("This page is larger than 10 MB, more than PrivacyFence reads.")
+        try:
+            html = content.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise PeekClientError("Peek returned a page that is not UTF-8 text.") from exc
+        logger.debug("Peek at %s returned a page of %d byte(s)", self.host, len(content))
+        return html
 
     def get_comments(self, slug: str, version: int = 0) -> list[PeekComment]:
         validate_slug(slug)
