@@ -1215,6 +1215,9 @@ ways, after the approval:
 | Up to the inline limit (**Admin → File delivery**, 100,000 bytes by default, a file of about 75 KB) | Inline: the file's bytes, base64-encoded, are in the tool result. |
 | Larger | Staged: the file is encrypted on disk and the tool result carries a single-use link that expires after the link lifetime (**Admin → File delivery**, 300 seconds by default). |
 
+A Confluence attachment is the exception: it is delivered the way its approval said, as a link or inline, whatever its real size turns out to be, and an inline approval that turns out too big is staged or, for a reads-only token, refused
+([ADR 0341](adr/0341-a-scoped-tokens-personal-data-boxes-cover-confluence-attachment-downloads.md)).
+
 The limit is measured on the tool result the client receives, the base64-encoded file and its
 JSON envelope together, not on the file: base64 makes a file a third larger. The default fits the
 ~150,000-character tool-result limit Anthropic documents for claude.ai and Claude Desktop, which
