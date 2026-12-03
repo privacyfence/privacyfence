@@ -30,6 +30,7 @@ Every deviation from the plan is listed under its phase. "None." means the phase
 ## Final review
 
 - final: first final review (changes, 1 blocking): the unscanned-content wording in ADR 0341 and docs/approvals-and-policy.md called images readable types, but Confluence never text-scans an image (no OCR), so an image attachment under 5 MB is auto-accepted by a covering token rule unscanned; the wording is corrected by fix-2. The pinned plan manual step ma1 also names images as a readable type: use a text, PDF or Office attachment there
+- final: second final review approved with 2 non-blocking findings, both handled in the Finishing fix round
 
 ## Finishing
 
