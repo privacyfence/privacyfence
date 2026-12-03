@@ -802,7 +802,7 @@ def _personal_data_rule(
     ``PERSONAL_DATA_INLINE_READ_TOOLS`` (ADR 0338), or ``allow_personal_data`` (ADR 0173) for a call
     of a tool in ``PERSONAL_DATA_RULE_TOOLS`` (ADR 0157) whose result does not carry the content. ``None`` for an unscoped call, a revoked token, a token without the
     matching flag, every other tool, or when no rule of the token matches. The inline-capable download
-    tools are Drive files and Confluence attachments (ADR 0338, 0340)."""
+    tools are Drive files and Confluence attachments (ADR 0338, 0341)."""
     scope = current_token_scope()
     if scope is None or scope is REVOKED_SCOPE:
         return None
@@ -828,7 +828,7 @@ def _personal_data_rule(
 
 def reads_only_inline_download(delivery: str) -> bool:
     """True when this call is made with a live scoped token that has allow_personal_data_reads but not
-    allow_personal_data, and the approval was told the content comes back inline (ADR 0338, 0340)."""
+    allow_personal_data, and the approval was told the content comes back inline (ADR 0338, 0341)."""
     scope = current_token_scope()
     return (
         delivery == "inline_base64" and scope is not None and scope is not REVOKED_SCOPE
@@ -1795,7 +1795,7 @@ def _pii_denial_text(who: str, pii_categories: list[str]) -> str:
     """The refusal text when the PII scan, not a missing rule, stopped a call that cannot get a
     human's confirmation. Names the categories found (never the matched text), so a rule that does
     cover the call is not blamed, and says which tools a scoped token's personal-data allowance
-    can lift this for (ADR 0157, 0173, 0340, and ``allow_personal_data_reads`` for reads and inline downloads)."""
+    can lift this for (ADR 0157, 0173, 0341, and ``allow_personal_data_reads`` for reads and inline downloads)."""
     return (
         f"Request denied: {who} and the result holds personal data ({', '.join(sorted(set(pii_categories)))}), "
         "which needs a person's confirmation even when a rule covers the call. A scoped token's "

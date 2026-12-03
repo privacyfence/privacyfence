@@ -1,4 +1,4 @@
-# ADR 0340: A scoped token's personal-data boxes cover Confluence attachment downloads
+# ADR 0341: A scoped token's personal-data boxes cover Confluence attachment downloads
 
 ## Status
 
