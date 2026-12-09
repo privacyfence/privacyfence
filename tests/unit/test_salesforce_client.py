@@ -494,6 +494,29 @@ class TestCheckConnection:
         with pytest.raises(SalesforceClientError, match="REQUEST_LIMIT_EXCEEDED"):
             client.check_connection()
 
+    def test_expired_session_on_limits_refreshes_once_and_retries(self):
+        sf = MagicMock()
+        sf.query.side_effect = invalid_type_error()
+        sf.limits.side_effect = [RuntimeError("INVALID_SESSION_ID: Session expired"), {}]
+        client = with_fake_sf(make_client(), sf)
+        refreshes = []
+        client._try_refresh = lambda: refreshes.append(1) or True
+
+        assert client.check_connection() == "unknown"
+        assert refreshes == [1]
+        assert sf.limits.call_count == 2
+
+    def test_expired_session_on_limits_without_refresh_raises_client_error(self):
+        sf = MagicMock()
+        sf.query.side_effect = invalid_type_error()
+        sf.limits.side_effect = RuntimeError("INVALID_SESSION_ID: Session expired")
+        client = with_fake_sf(make_client(), sf)
+        client._try_refresh = lambda: False
+
+        with pytest.raises(SalesforceClientError, match="INVALID_SESSION_ID"):
+            client.check_connection()
+        assert sf.limits.call_count == 1
+
 
 class TestListReports:
     def test_maps_query_results(self):
