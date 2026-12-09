@@ -489,9 +489,9 @@ class TestCheckConnection:
     def test_invalid_type_and_limits_failure_still_fails(self):
         sf = MagicMock()
         sf.query.side_effect = invalid_type_error()
-        sf.limits.side_effect = RuntimeError("INVALID_SESSION_ID_NOPE")
+        sf.limits.side_effect = RuntimeError("REQUEST_LIMIT_EXCEEDED")
         client = with_fake_sf(make_client(), sf)
-        with pytest.raises(SalesforceClientError):
+        with pytest.raises(SalesforceClientError, match="REQUEST_LIMIT_EXCEEDED"):
             client.check_connection()
 
 
