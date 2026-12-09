@@ -526,6 +526,22 @@ class TestCheckConnection:
             client.check_connection()
         sf.limits.assert_not_called()
 
+    def test_invalid_type_on_the_retry_after_a_refresh_is_a_valid_connection(self):
+        sf = MagicMock()
+        sf.query.side_effect = [
+            SalesforceExpiredSession(
+                "https://my.salesforce.com/services/data/v59.0/query/", 401, "Query",
+                [{"message": "Session expired or invalid", "errorCode": "INVALID_SESSION_ID"}],
+            ),
+            invalid_type_error(),
+        ]
+        client = with_fake_sf(make_client(), sf)
+        client._try_refresh = lambda: True
+
+        assert client.check_connection() == "unknown"
+        assert sf.query.call_count == 2
+        sf.limits.assert_not_called()
+
 
 class TestListReports:
     def test_maps_query_results(self):
