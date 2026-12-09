@@ -43,6 +43,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [8.3.1] - 2026-12-09
+
 ### Fixed
 
 - A Salesforce user who can't query the `Organization` object (an `INVALID_TYPE` answer) no longer ends up with the Salesforce connector disabled right after a successful sign-in. The connection check now falls back to the `limits` call, which any API user can make.
