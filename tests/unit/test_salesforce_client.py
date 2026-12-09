@@ -19,7 +19,7 @@ import sys
 
 import pytest
 import requests
-from simple_salesforce.exceptions import SalesforceMalformedRequest
+from simple_salesforce.exceptions import SalesforceExpiredSession, SalesforceMalformedRequest
 
 from privacyfence.salesforce_client import (
     DEFAULT_REPORT_MAX_PAGES,
@@ -454,19 +454,21 @@ class TestCheckConnection:
         client = with_fake_sf(make_client(), sf)
         assert client.check_connection() == "unknown"
 
-    def test_invalid_type_on_organization_is_a_valid_connection_without_limits(self):
+    def test_invalid_type_on_organization_is_a_valid_connection_without_limits(self, caplog):
         sf = MagicMock()
         sf.query.side_effect = invalid_type_error()
-        sf.limits.return_value = {}
         client = with_fake_sf(make_client(), sf)
-        assert client.check_connection() == "unknown"
+        with caplog.at_level("INFO", logger="privacyfence.salesforce_client"):
+            assert client.check_connection() == "unknown"
         sf.limits.assert_not_called()
+        assert "Salesforce user cannot query Organization; the connection is valid, org name unknown" in caplog.text
 
-    def test_malformed_request_with_unparsed_content_and_invalid_type_text_falls_back(self):
+    def test_malformed_request_with_unparsed_content_is_not_a_valid_connection(self):
         sf = MagicMock()
         sf.query.side_effect = SalesforceMalformedRequest("u", 400, "Query", "INVALID_TYPE")
-        sf.limits.return_value = {}
-        assert with_fake_sf(make_client(), sf).check_connection() == "unknown"
+        with pytest.raises(SalesforceClientError):
+            with_fake_sf(make_client(), sf).check_connection()
+        sf.limits.assert_not_called()
 
     def test_invalid_type_text_in_a_non_library_error_does_not_fall_back(self):
         sf = MagicMock()
@@ -495,16 +497,50 @@ class TestCheckConnection:
             client.check_connection()
         sf.limits.assert_not_called()
 
-    def test_expired_session_on_organization_query_refreshes_once_and_retries(self):
+    def test_expired_session_on_organization_query_refreshes_once_and_retries(self, monkeypatch):
         sf = MagicMock()
         sf.query.side_effect = [RuntimeError("INVALID_SESSION_ID: Session expired"), {"records": [{"Name": "Acme"}]}]
-        client = with_fake_sf(make_client(), sf)
-        refreshes = []
-        client._try_refresh = lambda: refreshes.append(1) or True
+        response = MagicMock()
+        response.json.return_value = {"access_token": "new-tok", "instance_url": "https://my.salesforce.com"}
+        post = MagicMock(return_value=response)
+        monkeypatch.setattr("requests.post", post)
+        client = with_fake_sf(
+            make_client({"refresh_token": "rt", "consumer_key": "ck", "consumer_secret": "cs"}), sf,
+        )
 
         assert client.check_connection() == "Acme"
-        assert refreshes == [1]
+        post.assert_called_once()
+        assert client._config["access_token"] == "new-tok"
         assert sf.query.call_count == 2
+
+    def test_rejected_token_on_organization_query_fails_closed(self):
+        sf = MagicMock()
+        sf.query.side_effect = SalesforceExpiredSession(
+            "https://my.salesforce.com/services/data/v59.0/query/", 401, "Query",
+            [{"message": "Session expired or invalid", "errorCode": "INVALID_SESSION_ID"}],
+        )
+        client = with_fake_sf(make_client(), sf)
+        client._try_refresh = lambda: False
+
+        with pytest.raises(SalesforceClientError):
+            client.check_connection()
+        sf.limits.assert_not_called()
+
+    def test_invalid_type_on_the_retry_after_a_refresh_is_a_valid_connection(self):
+        sf = MagicMock()
+        sf.query.side_effect = [
+            SalesforceExpiredSession(
+                "https://my.salesforce.com/services/data/v59.0/query/", 401, "Query",
+                [{"message": "Session expired or invalid", "errorCode": "INVALID_SESSION_ID"}],
+            ),
+            invalid_type_error(),
+        ]
+        client = with_fake_sf(make_client(), sf)
+        client._try_refresh = lambda: True
+
+        assert client.check_connection() == "unknown"
+        assert sf.query.call_count == 2
+        sf.limits.assert_not_called()
 
 
 class TestListReports:
