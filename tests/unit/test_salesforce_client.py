@@ -462,11 +462,12 @@ class TestCheckConnection:
         assert client.check_connection() == "unknown"
         sf.limits.assert_not_called()
 
-    def test_malformed_request_with_unparsed_content_and_invalid_type_text_falls_back(self):
+    def test_malformed_request_with_unparsed_content_is_not_a_valid_connection(self):
         sf = MagicMock()
         sf.query.side_effect = SalesforceMalformedRequest("u", 400, "Query", "INVALID_TYPE")
-        sf.limits.return_value = {}
-        assert with_fake_sf(make_client(), sf).check_connection() == "unknown"
+        with pytest.raises(SalesforceClientError):
+            with_fake_sf(make_client(), sf).check_connection()
+        sf.limits.assert_not_called()
 
     def test_invalid_type_text_in_a_non_library_error_does_not_fall_back(self):
         sf = MagicMock()

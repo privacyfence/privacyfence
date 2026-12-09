@@ -680,9 +680,9 @@ def _is_expired_session_error(exc: Exception) -> bool:
 def _is_invalid_type_error(exc: Exception) -> bool:
     """True when ``exc`` is Salesforce's INVALID_TYPE rejection (the object isn't visible to the user).
 
-    Only the library's malformed-request error qualifies. Its parsed ``content`` is checked for an
-    ``errorCode`` of INVALID_TYPE; the text of the message is consulted only when ``content`` is not
-    a list, so a URL or body that merely mentions the word cannot select the fallback.
+    Only the library's malformed-request error qualifies, and only through its parsed ``content``: an
+    ``errorCode`` of INVALID_TYPE. There is no text fallback, so an unparsed body (from a proxy or other
+    intermediary) or a URL that merely mentions the word is never taken as Salesforce's answer.
     """
     try:
         from simple_salesforce.exceptions import SalesforceMalformedRequest
@@ -691,9 +691,9 @@ def _is_invalid_type_error(exc: Exception) -> bool:
     if not isinstance(exc, SalesforceMalformedRequest):
         return False
     content = getattr(exc, "content", None)
-    if isinstance(content, list):
-        return any(isinstance(item, dict) and item.get("errorCode") == "INVALID_TYPE" for item in content)
-    return "INVALID_TYPE" in str(exc)
+    if not isinstance(content, list):
+        return False
+    return any(isinstance(item, dict) and item.get("errorCode") == "INVALID_TYPE" for item in content)
 
 
 class SalesforceClient:
