@@ -19,6 +19,7 @@ import sys
 
 import pytest
 import requests
+from simple_salesforce.exceptions import SalesforceMalformedRequest
 
 from privacyfence.salesforce_client import (
     DEFAULT_REPORT_MAX_PAGES,
@@ -427,6 +428,10 @@ class TestCall:
 # check_connection / list_reports / get_record / run_report
 # ---------------------------------------------------------------------------- #
 
+def invalid_type_error() -> SalesforceMalformedRequest:
+    return SalesforceMalformedRequest("u", 400, "Query", [{"message": "not supported", "errorCode": "INVALID_TYPE"}])
+
+
 class TestCheckConnection:
     def test_returns_org_name_from_query(self):
         sf = MagicMock()
@@ -442,13 +447,36 @@ class TestCheckConnection:
 
     def test_invalid_type_on_organization_falls_back_to_limits(self):
         sf = MagicMock()
-        sf.query.side_effect = RuntimeError(
-            "[{'message': \"sObject type 'Organization' is not supported.\", 'errorCode': 'INVALID_TYPE'}]"
-        )
+        sf.query.side_effect = invalid_type_error()
         sf.limits.return_value = {}
         client = with_fake_sf(make_client(), sf)
         assert client.check_connection() == "unknown"
         sf.limits.assert_called_once()
+
+    def test_malformed_request_with_unparsed_content_and_invalid_type_text_falls_back(self):
+        sf = MagicMock()
+        sf.query.side_effect = SalesforceMalformedRequest("u", 400, "Query", "INVALID_TYPE")
+        sf.limits.return_value = {}
+        assert with_fake_sf(make_client(), sf).check_connection() == "unknown"
+
+    def test_invalid_type_text_in_a_non_library_error_does_not_fall_back(self):
+        sf = MagicMock()
+        sf.query.side_effect = RuntimeError("INVALID_TYPE")
+        client = with_fake_sf(make_client(), sf)
+        with pytest.raises(SalesforceClientError, match="INVALID_TYPE"):
+            client.check_connection()
+        sf.limits.assert_not_called()
+
+    def test_invalid_type_text_with_another_error_code_does_not_fall_back(self):
+        sf = MagicMock()
+        sf.query.side_effect = SalesforceMalformedRequest(
+            "https://x/INVALID_TYPE", 400, "Query",
+            [{"message": "INVALID_TYPE in the url", "errorCode": "MALFORMED_QUERY"}],
+        )
+        client = with_fake_sf(make_client(), sf)
+        with pytest.raises(SalesforceClientError):
+            client.check_connection()
+        sf.limits.assert_not_called()
 
     def test_other_query_errors_still_fail(self):
         sf = MagicMock()
@@ -460,7 +488,7 @@ class TestCheckConnection:
 
     def test_invalid_type_and_limits_failure_still_fails(self):
         sf = MagicMock()
-        sf.query.side_effect = RuntimeError("INVALID_TYPE")
+        sf.query.side_effect = invalid_type_error()
         sf.limits.side_effect = RuntimeError("INVALID_SESSION_ID_NOPE")
         client = with_fake_sf(make_client(), sf)
         with pytest.raises(SalesforceClientError):
