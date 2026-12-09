@@ -782,7 +782,16 @@ class SalesforceClient:
     def check_connection(self) -> str:
         """Verify credentials. Returns the org name."""
         def _run(sf):
-            result = sf.query("SELECT Id, Name FROM Organization LIMIT 1")
+            try:
+                result = sf.query("SELECT Id, Name FROM Organization LIMIT 1")
+            except Exception as exc:
+                if "INVALID_TYPE" not in str(exc):
+                    raise
+                # The user's profile or licence can't see the Organization object. The token is
+                # still valid, so confirm that with a call every API user can make.
+                logger.info("Salesforce user cannot query Organization; verifying with limits instead")
+                sf.limits()
+                return "unknown"
             records = result.get("records", [])
             return records[0].get("Name", "unknown") if records else "unknown"
 

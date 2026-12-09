@@ -440,6 +440,32 @@ class TestCheckConnection:
         client = with_fake_sf(make_client(), sf)
         assert client.check_connection() == "unknown"
 
+    def test_invalid_type_on_organization_falls_back_to_limits(self):
+        sf = MagicMock()
+        sf.query.side_effect = RuntimeError(
+            "[{'message': \"sObject type 'Organization' is not supported.\", 'errorCode': 'INVALID_TYPE'}]"
+        )
+        sf.limits.return_value = {}
+        client = with_fake_sf(make_client(), sf)
+        assert client.check_connection() == "unknown"
+        sf.limits.assert_called_once()
+
+    def test_other_query_errors_still_fail(self):
+        sf = MagicMock()
+        sf.query.side_effect = RuntimeError("REQUEST_LIMIT_EXCEEDED")
+        client = with_fake_sf(make_client(), sf)
+        with pytest.raises(SalesforceClientError, match="REQUEST_LIMIT_EXCEEDED"):
+            client.check_connection()
+        sf.limits.assert_not_called()
+
+    def test_invalid_type_and_limits_failure_still_fails(self):
+        sf = MagicMock()
+        sf.query.side_effect = RuntimeError("INVALID_TYPE")
+        sf.limits.side_effect = RuntimeError("INVALID_SESSION_ID_NOPE")
+        client = with_fake_sf(make_client(), sf)
+        with pytest.raises(SalesforceClientError):
+            client.check_connection()
+
 
 class TestListReports:
     def test_maps_query_results(self):
