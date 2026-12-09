@@ -497,15 +497,20 @@ class TestCheckConnection:
             client.check_connection()
         sf.limits.assert_not_called()
 
-    def test_expired_session_on_organization_query_refreshes_once_and_retries(self):
+    def test_expired_session_on_organization_query_refreshes_once_and_retries(self, monkeypatch):
         sf = MagicMock()
         sf.query.side_effect = [RuntimeError("INVALID_SESSION_ID: Session expired"), {"records": [{"Name": "Acme"}]}]
-        client = with_fake_sf(make_client(), sf)
-        refreshes = []
-        client._try_refresh = lambda: refreshes.append(1) or True
+        response = MagicMock()
+        response.json.return_value = {"access_token": "new-tok", "instance_url": "https://my.salesforce.com"}
+        post = MagicMock(return_value=response)
+        monkeypatch.setattr("requests.post", post)
+        client = with_fake_sf(
+            make_client({"refresh_token": "rt", "consumer_key": "ck", "consumer_secret": "cs"}), sf,
+        )
 
         assert client.check_connection() == "Acme"
-        assert refreshes == [1]
+        post.assert_called_once()
+        assert client._config["access_token"] == "new-tok"
         assert sf.query.call_count == 2
 
 
