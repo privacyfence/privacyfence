@@ -43,6 +43,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- The Salesforce connection check no longer calls `limits` when the user can't query the `Organization` object, so a user whose profile lacks the permission that endpoint needs is no longer left with the connector disabled after sign-in; an `INVALID_TYPE` answer already proves the token works.
+
 ## [8.3.1] - 2026-12-09
 
 ### Fixed

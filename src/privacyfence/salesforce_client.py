@@ -806,10 +806,11 @@ class SalesforceClient:
             except Exception as exc:
                 if not _is_invalid_type_error(exc):
                     raise
-                # The user's profile or licence can't see the Organization object. The token is
-                # still valid, so confirm that with a call every API user can make.
-                logger.info("Salesforce user cannot query Organization; verifying with limits instead")
-                sf.limits()
+                # Salesforce answers INVALID_TYPE only to an authenticated request, so the token is
+                # proven good; the user just can't see the Organization object.
+                logger.info(
+                    "Salesforce user cannot query Organization; the connection is valid, org name unknown"
+                )
                 return "unknown"
             records = result.get("records", [])
             return records[0].get("Name", "unknown") if records else "unknown"
