@@ -43,6 +43,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [8.3.2] - 2026-12-09
+
 ### Fixed
 
 - The Salesforce connection check no longer calls `limits` when the user can't query the `Organization` object. `limits` also needs a permission some profiles lack, so those users were left with the connector disabled after sign-in. An `INVALID_TYPE` answer already proves the token works, so the check now passes and the org name shows as `unknown`.
@@ -3738,7 +3740,8 @@ Initial development releases (`v0.1.0` – `v0.1.3`), published under the projec
 - Slack uses a single user token (`xoxp-`), with the bot token dropped entirely, so the AI sees
   exactly what you see and no bot is visible to anyone else.
 
-[Unreleased]: https://github.com/privacyfence/privacyfence/compare/v8.2.6...HEAD
+[Unreleased]: https://github.com/privacyfence/privacyfence/compare/v8.3.2...HEAD
+[8.3.2]: https://github.com/privacyfence/privacyfence/compare/v8.3.1...v8.3.2
 [8.2.6]: https://github.com/privacyfence/privacyfence/compare/v8.2.5...v8.2.6
 [8.2.5]: https://github.com/privacyfence/privacyfence/compare/v8.2.4...v8.2.5
 [8.2.2]: https://github.com/privacyfence/privacyfence/compare/v8.2.1...v8.2.2
