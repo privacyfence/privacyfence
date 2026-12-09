@@ -517,6 +517,23 @@ class TestCheckConnection:
             client.check_connection()
         assert sf.limits.call_count == 1
 
+    def test_expired_session_on_limits_with_refresh_credentials_uses_token_endpoint(self, monkeypatch):
+        response = MagicMock()
+        response.json.return_value = {"access_token": "new-tok", "instance_url": "https://my.salesforce.com"}
+        post = MagicMock(return_value=response)
+        monkeypatch.setattr("privacyfence.salesforce_client.requests.post", post)
+        sf = MagicMock()
+        sf.query.side_effect = invalid_type_error()
+        sf.limits.side_effect = [RuntimeError("INVALID_SESSION_ID"), {}]
+        client = with_fake_sf(
+            make_client({"refresh_token": "rt", "consumer_key": "ck", "consumer_secret": "cs"}), sf,
+        )
+
+        assert client.check_connection() == "unknown"
+        post.assert_called_once()
+        assert client._config["access_token"] == "new-tok"
+        assert sf.limits.call_count == 2
+
 
 class TestListReports:
     def test_maps_query_results(self):
