@@ -429,7 +429,16 @@ class TestCall:
 # ---------------------------------------------------------------------------- #
 
 def invalid_type_error() -> SalesforceMalformedRequest:
-    return SalesforceMalformedRequest("u", 400, "Query", [{"message": "not supported", "errorCode": "INVALID_TYPE"}])
+    """The library's error for querying an sObject the user cannot see, in Salesforce's real shape."""
+    return SalesforceMalformedRequest(
+        "https://my.salesforce.com/services/data/v59.0/query/?q=SELECT+Id%2C+Name+FROM+Organization+LIMIT+1",
+        400,
+        "Query",
+        [{"message": "\nSELECT Id, Name FROM Organization LIMIT 1\n            ^\n"
+                     "ERROR at Row:1:Column:24\nsObject type 'Organization' is not supported. "
+                     "If you are attempting to use a custom object, be sure to append the '__c' after the entity name.",
+          "errorCode": "INVALID_TYPE"}],
+    )
 
 
 class TestCheckConnection:
