@@ -454,12 +454,14 @@ class TestCheckConnection:
         client = with_fake_sf(make_client(), sf)
         assert client.check_connection() == "unknown"
 
-    def test_invalid_type_on_organization_is_a_valid_connection_without_limits(self):
+    def test_invalid_type_on_organization_is_a_valid_connection_without_limits(self, caplog):
         sf = MagicMock()
         sf.query.side_effect = invalid_type_error()
         client = with_fake_sf(make_client(), sf)
-        assert client.check_connection() == "unknown"
+        with caplog.at_level("INFO", logger="privacyfence.salesforce_client"):
+            assert client.check_connection() == "unknown"
         sf.limits.assert_not_called()
+        assert "Salesforce user cannot query Organization; the connection is valid, org name unknown" in caplog.text
 
     def test_malformed_request_with_unparsed_content_is_not_a_valid_connection(self):
         sf = MagicMock()
