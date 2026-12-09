@@ -806,8 +806,9 @@ class SalesforceClient:
             except Exception as exc:
                 if not _is_invalid_type_error(exc):
                     raise
-                # Salesforce answers INVALID_TYPE only to an authenticated request, so the token is
-                # proven good; the user just can't see the Organization object.
+                # Salesforce validates the session (answering 401 INVALID_SESSION_ID) before it compiles
+                # the SOQL, so an INVALID_TYPE answer (parsed errorCode only) proves the token is good;
+                # the user just can't see the Organization object.
                 logger.info(
                     "Salesforce user cannot query Organization; the connection is valid, org name unknown"
                 )
