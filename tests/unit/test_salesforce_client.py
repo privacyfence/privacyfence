@@ -19,7 +19,7 @@ import sys
 
 import pytest
 import requests
-from simple_salesforce.exceptions import SalesforceMalformedRequest
+from simple_salesforce.exceptions import SalesforceExpiredSession, SalesforceMalformedRequest
 
 from privacyfence.salesforce_client import (
     DEFAULT_REPORT_MAX_PAGES,
@@ -512,6 +512,19 @@ class TestCheckConnection:
         post.assert_called_once()
         assert client._config["access_token"] == "new-tok"
         assert sf.query.call_count == 2
+
+    def test_rejected_token_on_organization_query_fails_closed(self):
+        sf = MagicMock()
+        sf.query.side_effect = SalesforceExpiredSession(
+            "https://my.salesforce.com/services/data/v59.0/query/", 401, "Query",
+            [{"message": "Session expired or invalid", "errorCode": "INVALID_SESSION_ID"}],
+        )
+        client = with_fake_sf(make_client(), sf)
+        client._try_refresh = lambda: False
+
+        with pytest.raises(SalesforceClientError):
+            client.check_connection()
+        sf.limits.assert_not_called()
 
 
 class TestListReports:
