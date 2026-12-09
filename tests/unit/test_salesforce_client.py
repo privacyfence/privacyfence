@@ -457,7 +457,6 @@ class TestCheckConnection:
     def test_invalid_type_on_organization_is_a_valid_connection_without_limits(self):
         sf = MagicMock()
         sf.query.side_effect = invalid_type_error()
-        sf.limits.return_value = {}
         client = with_fake_sf(make_client(), sf)
         assert client.check_connection() == "unknown"
         sf.limits.assert_not_called()
