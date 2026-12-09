@@ -677,6 +677,25 @@ def _is_expired_session_error(exc: Exception) -> bool:
     return "INVALID_SESSION_ID" in text or "Session expired" in text
 
 
+def _is_invalid_type_error(exc: Exception) -> bool:
+    """True when ``exc`` is Salesforce's INVALID_TYPE rejection (the object isn't visible to the user).
+
+    Only the library's malformed-request error qualifies. Its parsed ``content`` is checked for an
+    ``errorCode`` of INVALID_TYPE; the text of the message is consulted only when ``content`` is not
+    a list, so a URL or body that merely mentions the word cannot select the fallback.
+    """
+    try:
+        from simple_salesforce.exceptions import SalesforceMalformedRequest
+    except ImportError:
+        return False
+    if not isinstance(exc, SalesforceMalformedRequest):
+        return False
+    content = getattr(exc, "content", None)
+    if isinstance(content, list):
+        return any(isinstance(item, dict) and item.get("errorCode") == "INVALID_TYPE" for item in content)
+    return "INVALID_TYPE" in str(exc)
+
+
 class SalesforceClient:
     """Salesforce client backed by simple-salesforce, authenticated via OAuth.
 
@@ -782,7 +801,16 @@ class SalesforceClient:
     def check_connection(self) -> str:
         """Verify credentials. Returns the org name."""
         def _run(sf):
-            result = sf.query("SELECT Id, Name FROM Organization LIMIT 1")
+            try:
+                result = sf.query("SELECT Id, Name FROM Organization LIMIT 1")
+            except Exception as exc:
+                if not _is_invalid_type_error(exc):
+                    raise
+                # The user's profile or licence can't see the Organization object. The token is
+                # still valid, so confirm that with a call every API user can make.
+                logger.info("Salesforce user cannot query Organization; verifying with limits instead")
+                sf.limits()
+                return "unknown"
             records = result.get("records", [])
             return records[0].get("Name", "unknown") if records else "unknown"
 

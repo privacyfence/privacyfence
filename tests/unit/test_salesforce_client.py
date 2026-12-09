@@ -19,6 +19,7 @@ import sys
 
 import pytest
 import requests
+from simple_salesforce.exceptions import SalesforceMalformedRequest
 
 from privacyfence.salesforce_client import (
     DEFAULT_REPORT_MAX_PAGES,
@@ -427,6 +428,19 @@ class TestCall:
 # check_connection / list_reports / get_record / run_report
 # ---------------------------------------------------------------------------- #
 
+def invalid_type_error() -> SalesforceMalformedRequest:
+    """The library's error for querying an sObject the user cannot see, in Salesforce's real shape."""
+    return SalesforceMalformedRequest(
+        "https://my.salesforce.com/services/data/v59.0/query/?q=SELECT+Id%2C+Name+FROM+Organization+LIMIT+1",
+        400,
+        "Query",
+        [{"message": "\nSELECT Id, Name FROM Organization LIMIT 1\n            ^\n"
+                     "ERROR at Row:1:Column:24\nsObject type 'Organization' is not supported. "
+                     "If you are attempting to use a custom object, be sure to append the '__c' after the entity name.",
+          "errorCode": "INVALID_TYPE"}],
+    )
+
+
 class TestCheckConnection:
     def test_returns_org_name_from_query(self):
         sf = MagicMock()
@@ -439,6 +453,95 @@ class TestCheckConnection:
         sf.query.return_value = {"records": []}
         client = with_fake_sf(make_client(), sf)
         assert client.check_connection() == "unknown"
+
+    def test_invalid_type_on_organization_falls_back_to_limits(self):
+        sf = MagicMock()
+        sf.query.side_effect = invalid_type_error()
+        sf.limits.return_value = {}
+        client = with_fake_sf(make_client(), sf)
+        assert client.check_connection() == "unknown"
+        sf.limits.assert_called_once()
+
+    def test_malformed_request_with_unparsed_content_and_invalid_type_text_falls_back(self):
+        sf = MagicMock()
+        sf.query.side_effect = SalesforceMalformedRequest("u", 400, "Query", "INVALID_TYPE")
+        sf.limits.return_value = {}
+        assert with_fake_sf(make_client(), sf).check_connection() == "unknown"
+
+    def test_invalid_type_text_in_a_non_library_error_does_not_fall_back(self):
+        sf = MagicMock()
+        sf.query.side_effect = RuntimeError("INVALID_TYPE")
+        client = with_fake_sf(make_client(), sf)
+        with pytest.raises(SalesforceClientError, match="INVALID_TYPE"):
+            client.check_connection()
+        sf.limits.assert_not_called()
+
+    def test_invalid_type_text_with_another_error_code_does_not_fall_back(self):
+        sf = MagicMock()
+        sf.query.side_effect = SalesforceMalformedRequest(
+            "https://x/INVALID_TYPE", 400, "Query",
+            [{"message": "INVALID_TYPE in the url", "errorCode": "MALFORMED_QUERY"}],
+        )
+        client = with_fake_sf(make_client(), sf)
+        with pytest.raises(SalesforceClientError):
+            client.check_connection()
+        sf.limits.assert_not_called()
+
+    def test_other_query_errors_still_fail(self):
+        sf = MagicMock()
+        sf.query.side_effect = RuntimeError("REQUEST_LIMIT_EXCEEDED")
+        client = with_fake_sf(make_client(), sf)
+        with pytest.raises(SalesforceClientError, match="REQUEST_LIMIT_EXCEEDED"):
+            client.check_connection()
+        sf.limits.assert_not_called()
+
+    def test_invalid_type_and_limits_failure_still_fails(self):
+        sf = MagicMock()
+        sf.query.side_effect = invalid_type_error()
+        sf.limits.side_effect = RuntimeError("REQUEST_LIMIT_EXCEEDED")
+        client = with_fake_sf(make_client(), sf)
+        with pytest.raises(SalesforceClientError, match="REQUEST_LIMIT_EXCEEDED"):
+            client.check_connection()
+
+    def test_expired_session_on_limits_refreshes_once_and_retries(self):
+        sf = MagicMock()
+        sf.query.side_effect = invalid_type_error()
+        sf.limits.side_effect = [RuntimeError("INVALID_SESSION_ID: Session expired"), {}]
+        client = with_fake_sf(make_client(), sf)
+        refreshes = []
+        client._try_refresh = lambda: refreshes.append(1) or True
+
+        assert client.check_connection() == "unknown"
+        assert refreshes == [1]
+        assert sf.limits.call_count == 2
+
+    def test_expired_session_on_limits_without_refresh_raises_client_error(self):
+        sf = MagicMock()
+        sf.query.side_effect = invalid_type_error()
+        sf.limits.side_effect = RuntimeError("INVALID_SESSION_ID: Session expired")
+        client = with_fake_sf(make_client(), sf)
+        client._try_refresh = lambda: False
+
+        with pytest.raises(SalesforceClientError, match="INVALID_SESSION_ID"):
+            client.check_connection()
+        assert sf.limits.call_count == 1
+
+    def test_expired_session_on_limits_with_refresh_credentials_uses_token_endpoint(self, monkeypatch):
+        response = MagicMock()
+        response.json.return_value = {"access_token": "new-tok", "instance_url": "https://my.salesforce.com"}
+        post = MagicMock(return_value=response)
+        monkeypatch.setattr("privacyfence.salesforce_client.requests.post", post)
+        sf = MagicMock()
+        sf.query.side_effect = invalid_type_error()
+        sf.limits.side_effect = [RuntimeError("INVALID_SESSION_ID"), {}]
+        client = with_fake_sf(
+            make_client({"refresh_token": "rt", "consumer_key": "ck", "consumer_secret": "cs"}), sf,
+        )
+
+        assert client.check_connection() == "unknown"
+        post.assert_called_once()
+        assert client._config["access_token"] == "new-tok"
+        assert sf.limits.call_count == 2
 
 
 class TestListReports:
