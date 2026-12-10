@@ -11,7 +11,7 @@ Issue [#1236](https://github.com/privacyfence/privacyfence/issues/1236): `jira_u
 ## Decision
 
 - `resolve_custom_field` turns a string value for a field whose schema `custom` type is `com.atlassian.jira.plugin.system.customfieldtypes:textarea` into an ADF document with one paragraph per line (`_text_to_adf(..., line_paragraphs=True)`). CRLF counts as one line break. An empty line is an empty paragraph, never an empty text node. A dict value, such as an ADF document the agent built, and JSON null pass through unchanged.
-- `@[Name](accountId)` markup becomes a mention node. The connector already finds mention ids in ADF values, resolves them and overwrites each label with the directory name before the card and the write ([ADR 0118](0118-an-approver-sees-atlassians-name-for-every-mentioned-or-assigned-account.md)).
+- The mention markup (an at sign, a name in square brackets, then an account id in parentheses) becomes a mention node. The connector already finds mention ids in ADF values, resolves them and overwrites each label with the directory name before the card and the write ([ADR 0118](0118-an-approver-sees-atlassians-name-for-every-mentioned-or-assigned-account.md)).
 - `description` and comments keep one paragraph per call.
 
 ## Alternatives considered
