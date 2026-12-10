@@ -23,7 +23,7 @@ Issue [#1236](https://github.com/privacyfence/privacyfence/issues/1236): `jira_u
 ## Consequences
 
 - A Paragraph field is filled with plain text. Other string custom fields are unchanged.
-- Whether Jira accepts an ADF paragraph with empty `content` was not checked against a live site; the live check in the pull request covers it.
+- Whether Jira accepts an ADF paragraph with empty `content` (an empty line, or an empty value) is unverified against a live site.
 
 ## Related
 

@@ -121,8 +121,11 @@ The agent puts an issue under an epic or a parent with `parent_key` on `jira_cre
 are not set separately and are refused in `custom_fields`. Removing a parent is done in Jira.
 `custom_fields` on `jira_update_issue` names a field by its display name or by its id from
 `jira_list_fields`. A Paragraph (multi-line text) field takes plain text, and each line becomes a
-paragraph. When Jira refuses an update, the agent is told which fields Jira refused, by name and id;
-Jira's own wording stays in the PrivacyFence log.
+paragraph. When Jira refuses an update, the agent is told which fields Jira refused, by name and id
+when the site's field list is known and otherwise by id; Jira's own wording stays in the PrivacyFence
+log. A field that is not found, or whose name two fields share, is reported by the agent's own
+reference and, for a shared name, the candidate ids. `jira_create_issue` failures show only the
+generic message.
 
 ## Give PrivacyFence the app
 

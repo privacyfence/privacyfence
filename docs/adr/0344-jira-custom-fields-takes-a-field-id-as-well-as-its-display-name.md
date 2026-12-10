@@ -17,6 +17,7 @@ Issue [#1236](https://github.com/privacyfence/privacyfence/issues/1236): `custom
 ## Alternatives considered
 
 - **Keeping `custom_fields` names-only.** The read tools already take ids, and a name shared by two fields had no way out.
+- **A separate parameter for ids.** It would split one concept across two parameters, and an id never collides with a name, so one parameter is enough.
 
 ## Consequences
 
@@ -25,6 +26,8 @@ Issue [#1236](https://github.com/privacyfence/privacyfence/issues/1236): `custom
 
 ## Related
 
+- [ADR 0342](0342-a-jira-paragraph-custom-field-takes-plain-text-sent-as-one-adf-paragraph-per-line.md)
+- [ADR 0343](0343-a-jira-field-lookup-or-refusal-reaches-the-agent-as-a-fixed-message-naming-the-fields.md)
 - [ADR 0339](0339-jira-parent-is-set-with-parent-key-and-epic-link-is-refused.md)
 - [ADR 0135](0135-the-jira-field-list-is-auto-approved.md)
 - [`jira.py`](../../src/privacyfence/connectors/jira.py), [`jira_client.py`](../../src/privacyfence/jira_client.py)

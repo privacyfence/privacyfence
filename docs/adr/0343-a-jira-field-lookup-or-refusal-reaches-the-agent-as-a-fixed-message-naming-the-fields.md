@@ -6,7 +6,7 @@ Accepted — 2026-12-10. Implemented.
 
 ## Context
 
-Issue [#1236](https://github.com/privacyfence/privacyfence/issues/1236): A failed `jira_update_issue` or a custom field that could not be found reached the agent only as "Tool call failed. See the PrivacyFence log for details.", because `_fetch` wraps every client error in a bare `RuntimeError`, which `safe_errors.public_message` replaces with the generic text. `docs/atlassian-setup.md` said the agent was told which field failed.
+Issue [#1236](https://github.com/privacyfence/privacyfence/issues/1236): A failed `jira_update_issue` or a custom field that could not be found reached the agent only as "Tool call failed. See the PrivacyFence log for details.", because `_fetch` wraps every client error in a bare `RuntimeError`, which `safe_errors.public_message` replaces with the generic text.
 
 ## Decision
 
