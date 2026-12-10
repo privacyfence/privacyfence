@@ -30,6 +30,7 @@ from privacyfence.jira_client import (
     JiraClientError,
     JiraComment,
     JiraField,
+    JiraFieldProblemError,
     JiraIssue,
     JiraProject,
     JiraTransition,
@@ -38,6 +39,7 @@ from privacyfence.jira_client import (
     simplify_field_value,
 )
 
+TEXTAREA = "com.atlassian.jira.plugin.system.customfieldtypes:textarea"
 LIVE_FIXTURES_DIR = Path(__file__).parent.parent / "fixtures" / "live" / "jira"
 
 
@@ -117,6 +119,39 @@ class TestTextToAdf:
     def test_names_without_the_id_keep_the_label(self):
         adf = _text_to_adf("@[Fake](557058:abcdefgh)", {"other": "Real"})
         assert adf["content"][0]["content"][0]["attrs"]["text"] == "@Fake"
+
+    def test_default_keeps_multiline_text_in_one_paragraph(self):
+        assert _text_to_adf("A\nB")["content"] == [
+            {"type": "paragraph", "content": [{"type": "text", "text": "A\nB"}]}
+        ]
+
+    def test_line_paragraphs_make_one_paragraph_per_line(self):
+        adf = _text_to_adf("A\nB", line_paragraphs=True)
+        assert adf["content"] == [
+            {"type": "paragraph", "content": [{"type": "text", "text": "A"}]},
+            {"type": "paragraph", "content": [{"type": "text", "text": "B"}]},
+        ]
+
+    def test_line_paragraphs_empty_line_is_an_empty_paragraph(self):
+        content = _text_to_adf("A\n\nB", line_paragraphs=True)["content"]
+        assert len(content) == 3
+        assert content[1] == {"type": "paragraph", "content": []}
+
+    def test_line_paragraphs_trailing_newline(self):
+        content = _text_to_adf("A\n", line_paragraphs=True)["content"]
+        assert len(content) == 2
+        assert content[-1]["content"] == []
+
+    def test_line_paragraphs_crlf(self):
+        content = _text_to_adf("A\r\nB", line_paragraphs=True)["content"]
+        assert [p["content"][0]["text"] for p in content] == ["A", "B"]
+
+    def test_line_paragraphs_keep_mentions(self):
+        content = _text_to_adf("Hi @[Jane](557058:abcdefgh)\nBye", line_paragraphs=True)["content"]
+        assert content[0]["content"][1] == {
+            "type": "mention", "attrs": {"id": "557058:abcdefgh", "text": "@Jane"},
+        }
+        assert content[1]["content"] == [{"type": "text", "text": "Bye"}]
 
 
 # ---------------------------------------------------------------------------- #
@@ -1069,6 +1104,102 @@ class TestUpdateIssue:
         with pytest.raises(JiraClientError, match="parent: data was not an object"):
             client.update_issue("ENG-1", {"parent": "ENG-7"})
 
+    def _refuse(self, client, errors, **extra):
+        err = requests.HTTPError("x", response=_error_response(errors, **extra))
+        client._client.update_issue_field.side_effect = err
+        with pytest.raises(JiraClientError) as info:
+            client.update_issue("ENG-1", {"x": "y"})
+        return info.value, err
+
+    def test_refused_field_is_named_by_name_and_id(self):
+        client = make_client()
+        client._field_cache = [{"id": "customfield_10043", "name": "User story"}]
+        exc, err = self._refuse(
+            client, {"customfield_10043": "Operation value must be an Atlassian Document"}
+        )
+        assert isinstance(exc, JiraFieldProblemError)
+        assert exc.public_text == (
+            "Jira refused the value for User story (customfield_10043). Check each field's type "
+            "with jira_list_fields: a Paragraph (multi-line text) field takes plain text, a select "
+            "list takes an option's name, and a user field takes an account id from jira_find_users."
+        )
+        assert "Operation value" not in exc.public_text
+        assert "Operation value" in str(exc)
+        assert exc.__cause__ is err
+        client._client.get_all_fields.assert_not_called()
+
+    def test_refused_unknown_key_is_named_by_key_and_odd_key_dropped(self):
+        client = make_client()
+        exc, _ = self._refuse(client, {"summary": "x", "bad key!": "y"})
+        assert isinstance(exc, JiraFieldProblemError)
+        assert "refused the value for summary." in exc.public_text
+        assert "bad key" not in exc.public_text
+        client._client.get_all_fields.assert_not_called()
+
+    @pytest.mark.parametrize("key,kept", [
+        ("a", True), ("a" + "b" * 63, True),
+        ("a" + "b" * 64, False), ("9abc", False), ("_abc", False),
+        ("summary\n", False), ("sum-mary", False),
+    ])
+    def test_refused_key_charset(self, key, kept):
+        client = make_client()
+        exc, _ = self._refuse(client, {key: "y"})
+        if kept:
+            assert isinstance(exc, JiraFieldProblemError)
+            assert f"refused the value for {key}." in exc.public_text
+        else:
+            assert type(exc) is JiraClientError
+
+    def test_all_keys_dropped_stays_plain(self):
+        client = make_client()
+        exc, _ = self._refuse(client, {"bad key!": "y", "9x": "z"})
+        assert type(exc) is JiraClientError
+        assert "bad key!: y" in str(exc)
+
+    def test_message_keys_are_dropped(self):
+        client = make_client()
+        exc, _ = self._refuse(client, {"message": "m", "errorMessages": "e"})
+        assert type(exc) is JiraClientError
+
+    def test_non_dict_body_stays_plain(self):
+        client = make_client()
+        client._client.update_issue_field.side_effect = requests.HTTPError(
+            "x", response=SimpleNamespace(json=lambda: ["x"])
+        )
+        with pytest.raises(JiraClientError) as info:
+            client.update_issue("ENG-1", {"x": "y"})
+        assert type(info.value) is JiraClientError
+
+    def test_error_without_field_errors_stays_plain(self):
+        client = make_client()
+        exc, _ = self._refuse(client, {}, messages=["Oops"])
+        assert type(exc) is JiraClientError
+
+    def test_refused_labels_capped_at_twenty_in_order(self):
+        client = make_client()
+        exc, _ = self._refuse(client, {f"f{i}": "x" for i in range(25)})
+        assert ", ".join(f"f{i}" for i in range(20)) + "." in exc.public_text
+        assert "f20" not in exc.public_text
+
+    def test_cap_applies_after_dropping(self):
+        client = make_client()
+        errors = {"bad key!": "x"} | {f"f{i}": "x" for i in range(21)}
+        exc, _ = self._refuse(client, errors)
+        assert "f19" in exc.public_text
+        assert "f20" not in exc.public_text
+
+    def test_refused_field_name_cut_at_80_characters(self):
+        client = make_client()
+        client._field_cache = [{"id": "customfield_1", "name": "N" * 100}]
+        exc, _ = self._refuse(client, {"customfield_1": "x"})
+        assert f"for {'N' * 80} (customfield_1)." in exc.public_text
+
+    def test_cached_field_without_name_falls_back_to_key(self):
+        client = make_client()
+        client._field_cache = [{"id": "customfield_1"}]
+        exc, _ = self._refuse(client, {"customfield_1": "x"})
+        assert "refused the value for customfield_1 (customfield_1)." in exc.public_text
+
 
 def _error_response(errors, messages=()):
     return SimpleNamespace(json=lambda: {"errorMessages": list(messages), "errors": errors})
@@ -1207,6 +1338,100 @@ class TestResolveCustomField:
         client._client.get_all_fields.return_value = [field]
         assert client.custom_field_kind(field["name"]) == "parent"
 
+    def test_textarea_plain_text_becomes_adf_paragraphs(self):
+        client = make_client()
+        client._client.get_all_fields.return_value = [{
+            "id": "customfield_10043", "name": "User story",
+            "schema": {"type": "string", "custom": TEXTAREA},
+        }]
+        field_id, value = client.resolve_custom_field("User story", "As a user\nI want")
+        assert field_id == "customfield_10043"
+        assert value == _text_to_adf("As a user\nI want", line_paragraphs=True)
+        assert len(value["content"]) == 2
+
+    def test_textarea_adf_value_passes_through(self):
+        client = make_client()
+        client._client.get_all_fields.return_value = [{
+            "id": "customfield_10043", "name": "User story",
+            "schema": {"type": "string", "custom": TEXTAREA},
+        }]
+        doc = _text_to_adf("x")
+        assert client.resolve_custom_field("User story", doc)[1] is doc
+
+    def test_single_line_text_field_string_is_unchanged(self):
+        client = make_client()
+        client._client.get_all_fields.return_value = [{
+            "id": "customfield_10044", "name": "Label",
+            "schema": {"type": "string",
+                       "custom": "com.atlassian.jira.plugin.system.customfieldtypes:textfield"},
+        }]
+        assert client.resolve_custom_field("Label", "a\nb") == ("customfield_10044", "a\nb")
+
+    def test_lookup_by_field_id(self):
+        client = make_client()
+        client._client.get_all_fields.return_value = [
+            {"id": "customfield_10016", "name": "Story Points", "schema": {"type": "number"}},
+        ]
+        assert client.resolve_custom_field("customfield_10016", 3) == ("customfield_10016", 3)
+
+    def test_lookup_by_id_strips_whitespace(self):
+        client = make_client()
+        client._client.get_all_fields.return_value = [{"id": "customfield_10016", "name": "SP"}]
+        assert client.resolve_custom_field("  customfield_10016 ", 3)[0] == "customfield_10016"
+
+    def test_id_match_is_case_sensitive(self):
+        client = make_client()
+        client._client.get_all_fields.return_value = [{"id": "customfield_10043", "name": "SP"}]
+        with pytest.raises(JiraFieldProblemError):
+            client.resolve_custom_field("CUSTOMFIELD_10043", 3)
+
+    def test_field_id_beats_a_field_named_like_it(self):
+        client = make_client()
+        client._client.get_all_fields.return_value = [
+            {"id": "customfield_1", "name": "Alpha"},
+            {"id": "customfield_2", "name": "customfield_1"},
+        ]
+        assert client.resolve_custom_field("customfield_1", "x")[0] == "customfield_1"
+
+    @pytest.mark.parametrize("field,ref,kind", [
+        ({"id": "customfield_10014", "name": "Epic Link",
+          "schema": {"type": "any", "custom": "com.pyxis.greenhopper.jira:gh-epic-link"}},
+         "customfield_10014", "parent"),
+        ({"id": "customfield_5", "name": "Owner", "schema": {"type": "user"}},
+         "customfield_5", "user"),
+        ({"id": "parent", "name": "Parent"}, "parent", "parent"),
+    ])
+    def test_custom_field_kind_by_field_id(self, field, ref, kind):
+        client = make_client()
+        client._client.get_all_fields.return_value = [field]
+        assert client.custom_field_kind(ref) == kind
+
+    def test_custom_field_name_by_id_and_by_name(self):
+        client = make_client()
+        client._client.get_all_fields.return_value = [
+            {"id": "customfield_10043", "name": "User story"},
+            {"id": "customfield_7"},
+        ]
+        assert client.custom_field_name("customfield_10043") == "User story"
+        assert client.custom_field_name("user story") == "User story"
+        assert client.custom_field_name("customfield_7") == "customfield_7"
+
+    def test_lookup_errors_carry_public_text(self):
+        client = make_client()
+        client._client.get_all_fields.return_value = [
+            {"id": "customfield_1", "name": "Team"}, {"id": "customfield_2", "name": "Team"},
+        ]
+        with pytest.raises(JiraFieldProblemError) as none:
+            client.resolve_custom_field("Nope", 1)
+        assert none.value.public_text == str(none.value) == (
+            "no Jira field named 'Nope'; jira_list_fields lists the field names and ids"
+        )
+        with pytest.raises(JiraFieldProblemError) as many:
+            client.resolve_custom_field("Team", 1)
+        assert many.value.public_text == str(many.value)
+        assert many.value.public_text.endswith("pass one of these ids instead")
+        assert isinstance(many.value, JiraClientError)
+
     def test_unknown_field_name_raises(self):
         client = make_client()
         client._client.get_all_fields.return_value = [
@@ -1221,7 +1446,7 @@ class TestResolveCustomField:
             {"id": "customfield_10016", "name": "Team", "schema": {"type": "string"}},
             {"id": "customfield_10099", "name": "Team", "schema": {"type": "string"}},
         ]
-        with pytest.raises(JiraClientError, match="multiple Jira fields are named"):
+        with pytest.raises(JiraClientError, match="multiple Jira fields are named.*pass one of these ids instead"):
             client.resolve_custom_field("Team", "Platform")
 
     def test_field_list_fetch_error_becomes_jira_client_error(self):

@@ -69,6 +69,12 @@ _PARENT_FIELD_CUSTOM_TYPES = frozenset({
     "com.atlassian.jpo:jpo-custom-field-parent",
 })
 _API_ERROR_TEXT_LIMIT = 600
+# Custom field type of a Paragraph (multi-line text) field: Jira Cloud's REST API v3 wants ADF for it.
+_TEXTAREA_CUSTOM_TYPE = "com.atlassian.jira.plugin.system.customfieldtypes:textarea"
+# A key of Jira's per-field ``errors`` that is safe to show the agent: identifier-shaped, short.
+_ERROR_KEY_RE = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}")
+_MAX_REFUSED_LABELS = 20
+_MAX_FIELD_NAME_LABEL = 80
 
 
 def _api_error_text(exc: Exception) -> str:
@@ -100,37 +106,59 @@ class JiraClientError(Exception):
     """Raised for unrecoverable Jira client problems (auth, config, API)."""
 
 
-def _text_to_adf(text: str, names: Mapping[str, str] | None = None) -> dict[str, Any]:
-    """Wrap plain text in a single-paragraph Atlassian Document Format node.
+class JiraFieldProblemError(JiraClientError):
+    """A field lookup or a field Jira refused. ``str()`` is the full diagnostic for the log;
+    ``public_text`` is written by this module from the caller's own field reference, the site's
+    field list and the keys of Jira's per-field ``errors`` (identifier-shaped, at most 64
+    characters), never from Jira's error values or messages, so the connector may show it (ADR 0343)."""
+
+    def __init__(self, log_text: str, public_text: str) -> None:
+        super().__init__(log_text)
+        self.public_text = public_text
+
+
+def _inline_adf(text: str, names: Mapping[str, str] | None) -> list[dict[str, Any]]:
+    """The content of one ADF paragraph: text nodes, with ``@[Name](accountId)`` markup turned into
+    mention nodes. ``names`` (the user directory's names) overrides the agent's label."""
+    matches = list(atlassian_users.MENTION_MARKUP_RE.finditer(text))
+    if not matches:
+        return [{"type": "text", "text": text}]
+    content: list[dict[str, Any]] = []
+    pos = 0
+    for m in matches:
+        if m.start() > pos:
+            content.append({"type": "text", "text": text[pos:m.start()]})
+        label, account_id = m.group(1), m.group(2)
+        name = names[account_id] if names and account_id in names else label
+        content.append({"type": "mention", "attrs": {"id": account_id, "text": "@" + name}})
+        pos = m.end()
+    if pos < len(text):
+        content.append({"type": "text", "text": text[pos:]})
+    return content
+
+
+def _text_to_adf(
+    text: str, names: Mapping[str, str] | None = None, *, line_paragraphs: bool = False
+) -> dict[str, Any]:
+    """Wrap plain text in an Atlassian Document Format document.
 
     Jira Cloud REST API v3 (which this client targets, matching how
     _parse_issue/_parse_comment already read descriptions and comments back
     as ADF) requires description and comment bodies to be ADF objects, not
     plain strings. ``@[Name](accountId)`` markup becomes a real ADF mention
     node; ``names`` (the user directory's names) overrides the agent's label.
+    By default the text is one paragraph; with ``line_paragraphs`` each line
+    is its own paragraph, and an empty line an empty paragraph (Jira refuses
+    an empty text node).
     """
-    matches = list(atlassian_users.MENTION_MARKUP_RE.finditer(text))
-    if not matches:
-        content: list[dict[str, Any]] = [{"type": "text", "text": text}]
+    if not line_paragraphs:
+        paragraphs = [{"type": "paragraph", "content": _inline_adf(text, names)}]
     else:
-        content = []
-        pos = 0
-        for m in matches:
-            if m.start() > pos:
-                content.append({"type": "text", "text": text[pos:m.start()]})
-            label, account_id = m.group(1), m.group(2)
-            name = names[account_id] if names and account_id in names else label
-            content.append(
-                {"type": "mention", "attrs": {"id": account_id, "text": "@" + name}}
-            )
-            pos = m.end()
-        if pos < len(text):
-            content.append({"type": "text", "text": text[pos:]})
-    return {
-        "type": "doc",
-        "version": 1,
-        "content": [{"type": "paragraph", "content": content}],
-    }
+        paragraphs = [
+            {"type": "paragraph", "content": _inline_adf(line, names) if line else []}
+            for line in text.replace("\r\n", "\n").split("\n")
+        ]
+    return {"type": "doc", "version": 1, "content": paragraphs}
 
 
 def simplify_field_value(value: Any, names: Mapping[str, str] | None = None) -> Any:
@@ -615,17 +643,52 @@ class JiraClient:
         try:
             self._request(self._client.update_issue_field, issue_key, fields)
         except Exception as exc:
-            raise JiraClientError(
-                f"update_issue({issue_key!r}) failed: {_api_error_text(exc)}"
+            labels = self._refused_field_labels(exc)
+            if not labels:
+                raise JiraClientError(
+                    f"update_issue({issue_key!r}) failed: {_api_error_text(exc)}"
+                ) from exc
+            public = (
+                f"Jira refused the value for {', '.join(labels)}. Check each field's type with "  # nosec B608  # prose for the agent, not SQL
+                "jira_list_fields: a Paragraph (multi-line text) field takes plain text, a select "
+                "list takes an option's name, and a user field takes an account id from "
+                "jira_find_users."
+            )
+            raise JiraFieldProblemError(
+                f"update_issue({issue_key!r}) failed: {_api_error_text(exc)}", public
             ) from exc
         logger.info("update_issue %s: updated fields %s", issue_key, list(fields.keys()))
         return self.get_issue(issue_key)
 
+    def _refused_field_labels(self, exc: Exception) -> list[str]:
+        """Labels for the fields Jira named in its per-field ``errors``: the site's field name and
+        id for a cached field, else the key itself when it is identifier-shaped. Reads only the
+        keys (never Jira's reasons) and never fetches the field list."""
+        response: Any = getattr(exc, "response", None)
+        try:
+            body = response.json()
+        except (ValueError, AttributeError):
+            return []
+        errors = body.get("errors") if isinstance(body, dict) else None
+        if not isinstance(errors, dict) or not errors:
+            return []
+        known = {f.get("id"): f for f in (self._field_cache or [])}
+        labels: list[str] = []
+        for key in errors:
+            if len(labels) >= _MAX_REFUSED_LABELS:
+                break
+            if not isinstance(key, str) or key in ("message", "errorMessages"):
+                continue
+            if key in known:
+                name = known[key].get("name") or key
+                labels.append(f"{name[:_MAX_FIELD_NAME_LABEL]} ({key})")
+            elif _ERROR_KEY_RE.fullmatch(key):
+                labels.append(key)
+        return labels
+
     def resolve_custom_field(self, field_name: str, value: Any) -> tuple[str, Any]:
-        """Resolve a Jira Cloud field's display name to its API id and shape
-        ``value`` for that field's schema, so callers only ever deal in the
-        field's plain display name (as seen in the Jira UI) and a plain
-        Python value -- never the internal ``customfield_NNNNN`` id.
+        """Resolve a Jira field's id or display name to its API id and shape value for that
+        field's schema. A Paragraph (textarea) field's string becomes one ADF paragraph per line.
 
         Select-list fields (single- and multi-option) need
         ``{"value": ...}`` wrappers rather than a bare string/list; this is
@@ -640,8 +703,11 @@ class JiraClient:
         schema = field.get("schema") or {}
         field_type = schema.get("type", "")
         items_type = schema.get("items", "")
-        if field_type == "option":
-            coerced: Any = {"value": value}
+        coerced: Any
+        if schema.get("custom") == _TEXTAREA_CUSTOM_TYPE and isinstance(value, str):
+            coerced = _text_to_adf(value, line_paragraphs=True)
+        elif field_type == "option":
+            coerced = {"value": value}
         elif field_type == "array" and items_type == "option":
             values = value if isinstance(value, list) else [value]
             coerced = [{"value": v} for v in values]
@@ -679,18 +745,25 @@ class JiraClient:
             self._field_cache = raw or []
         return self._field_cache
 
-    def _get_field_descriptor(self, field_name: str) -> dict[str, Any]:
-        matches = [f for f in self._all_fields() if (f.get("name") or "").lower() == field_name.lower()]
+    def custom_field_name(self, field_ref: str) -> str:
+        """The display name of the field a reference (id or name) names, else its id."""
+        descriptor = self._get_field_descriptor(field_ref)
+        return descriptor.get("name") or descriptor.get("id", "")
+
+    def _get_field_descriptor(self, field_ref: str) -> dict[str, Any]:
+        ref = field_ref.strip()
+        fields = self._all_fields()
+        by_id = next((f for f in fields if f.get("id") == ref), None)
+        if by_id is not None:
+            return by_id
+        matches = [f for f in fields if (f.get("name") or "").lower() == ref.lower()]
         if not matches:
-            raise JiraClientError(
-                f"no Jira field named {field_name!r}; jira_list_fields lists the field names"
-            )
+            msg = f"no Jira field named {ref!r}; jira_list_fields lists the field names and ids"
+            raise JiraFieldProblemError(msg, msg)
         if len(matches) > 1:
             ids = ", ".join(m.get("id", "") for m in matches)
-            raise JiraClientError(
-                f"multiple Jira fields are named {field_name!r} ({ids}); rename one in Jira "
-                "or ask your Jira admin to disambiguate them"
-            )
+            msg = f"multiple Jira fields are named {ref!r} ({ids}); pass one of these ids instead"
+            raise JiraFieldProblemError(msg, msg)
         return matches[0]
 
     @staticmethod

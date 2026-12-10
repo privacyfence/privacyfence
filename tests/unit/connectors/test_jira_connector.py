@@ -19,15 +19,18 @@ from privacyfence import auto_accept, export_files
 from privacyfence.atlassian_users import AtlassianUser
 from privacyfence.audit_log import current_week, init_audit_logger
 from privacyfence.connectors import jira as jira_module
-from privacyfence.connectors.jira import JiraConnector, _field_cell, _parse_field_refs
+from privacyfence import safe_errors
+from privacyfence.connectors.jira import JiraConnector, JiraFieldError, _field_cell, _parse_field_refs
 from privacyfence.jira_client import (
     JiraClient,
     JiraClientError,
     JiraComment,
     JiraField,
+    JiraFieldProblemError,
     JiraIssue,
     JiraProject,
     JiraTransition,
+    _text_to_adf,
 )
 from privacyfence.org_mode import DownloadDeliveryConfig
 from privacyfence.policy.engine import PolicyRule
@@ -43,6 +46,7 @@ from ...helpers import (
 def make_connector(my_email="me@example.com"):
     client = MagicMock()
     client.custom_field_kind.return_value = "other"
+    client.custom_field_name.side_effect = lambda ref: ref
     connector = JiraConnector(client)
     connector.my_email = my_email
     return connector, client
@@ -138,6 +142,13 @@ class TestToolDefinitions:
             assert not param.required
             assert param.default == ""
         assert "jira_get_issue" in specs["jira_update_issue"].description
+
+    def test_custom_fields_description_names_ids_and_paragraphs(self):
+        specs = {t.name: t for t in JiraConnector(MagicMock()).tool_specs()}
+        param = next(p for p in specs["jira_update_issue"].params if p.name == "custom_fields")
+        assert "by its id from jira_list_fields" in param.description
+        assert "Paragraph (multi-line text)" in param.description
+        assert "not their customfield_NNNNN id" not in param.description
 
 
 class TestAutoTools:
@@ -969,6 +980,69 @@ class TestUpdateIssue:
         assert kwargs["details_text"] == "Summary will be updated; description is unchanged."
         assert "{" not in kwargs["details_text"]
 
+    async def test_field_problem_reaches_agent_as_jira_field_error(self, gated_call_spy):
+        connector, client = make_connector()
+        client.get_issue.return_value = make_issue()
+        public = "Jira refused the value for User story (customfield_10043)."
+        client.update_issue.side_effect = JiraFieldProblemError("log: Operation value…", public)
+
+        with pytest.raises(JiraFieldError) as info:
+            await connector.call("jira_update_issue", {"issue_key": "ENG-42", "summary": "x"})
+        assert safe_errors.public_message(info.value) == public
+        assert "log:" not in safe_errors.public_message(info.value)
+
+    async def test_plain_client_error_stays_generic(self, gated_call_spy):
+        connector, client = make_connector()
+        client.get_issue.side_effect = JiraClientError("Jira says secret thing")
+
+        with pytest.raises(RuntimeError) as info:
+            await connector.call("jira_update_issue", {"issue_key": "ENG-42", "summary": "x"})
+        assert type(info.value) is RuntimeError
+        assert safe_errors.public_message(info.value) == safe_errors.GENERIC_PUBLIC_MESSAGE
+
+    async def test_field_lookup_problem_reaches_agent_before_card(self, gated_call_spy):
+        connector, client = make_connector()
+        text = "no Jira field named 'Nope'; jira_list_fields lists the field names and ids"
+        client.resolve_custom_field.side_effect = JiraFieldProblemError("x", text)
+
+        with pytest.raises(JiraFieldError) as info:
+            await connector.call("jira_update_issue", {
+                "issue_key": "ENG-42", "custom_fields": '{"Nope": "x"}',
+            })
+        assert safe_errors.public_message(info.value) == text
+        assert gated_call_spy == []
+
+    async def test_paragraph_field_adf_from_client_gets_rich_text_card(self, gated_call_spy):
+        connector, client = make_connector()
+        client.get_issue.return_value = make_issue()
+        client.update_issue.return_value = make_issue()
+        doc = _text_to_adf("As a user\nI want", line_paragraphs=True)
+        client.resolve_custom_field.return_value = ("customfield_10043", doc)
+
+        await connector.call("jira_update_issue", {
+            "issue_key": "ENG-42", "custom_fields": '{"User story": "As a user\\nI want"}',
+        })
+
+        kwargs = gated_call_spy[0]
+        assert kwargs["preview"]["User story (field)"] == "→ (updated — see below)"
+        assert kwargs["details_text"] == "User story:\nAs a user\nI want"
+
+    async def test_field_given_by_id_is_named_on_the_card(self, gated_call_spy):
+        connector, client = make_connector()
+        client.get_issue.return_value = make_issue()
+        client.update_issue.return_value = make_issue()
+        client.custom_field_name.side_effect = lambda ref: "User story"
+        client.resolve_custom_field.return_value = ("customfield_10043", "x")
+
+        await connector.call("jira_update_issue", {
+            "issue_key": "ENG-42", "custom_fields": '{"customfield_10043": "x"}',
+        })
+
+        kwargs = gated_call_spy[0]
+        assert kwargs["preview"]["User story (field)"] == "→ x"
+        assert "User story" in kwargs["details_text"]
+        assert "customfield_10043" not in kwargs["details_text"]
+
     @staticmethod
     def _issues(client):
         client.get_issue.side_effect = lambda k: {
@@ -1186,6 +1260,42 @@ class TestCustomFieldPeople:
         return {"type": "doc", "version": 1, "content": [{"type": "paragraph", "content": [
             {"type": "mention", "attrs": {"id": account_id, "text": "@Jane Doe"}},
         ]}]}
+
+    @staticmethod
+    def _paragraph_client(monkeypatch):
+        client = make_real_client()
+        client._client.get_all_fields.return_value = [{
+            "id": "customfield_10043", "name": "User story",
+            "schema": {"type": "string",
+                       "custom": "com.atlassian.jira.plugin.system.customfieldtypes:textarea"},
+        }]
+        monkeypatch.setattr(client, "get_issue", lambda key: make_issue())
+        monkeypatch.setattr(client, "resolve_user_names", lambda ids: {ACC: "Jane Doe"})
+        return JiraConnector(client), client
+
+    async def test_paragraph_plain_text_mention_named_by_directory(self, gated_call_spy, monkeypatch):
+        connector, client = self._paragraph_client(monkeypatch)
+
+        await connector.call("jira_update_issue", {
+            "issue_key": "ENG-42", "custom_fields": json.dumps({"User story": f"Hi @[Boss]({ACC})\nBye"}),
+        })
+
+        kwargs = gated_call_spy[0]
+        assert "@Jane Doe" in kwargs["details_text"]
+        assert "Boss" not in kwargs["details_text"]
+        assert kwargs["preview"]["User story (field)"].endswith("people: Jane Doe")
+        sent = client._client.update_issue_field.call_args.args[1]["customfield_10043"]
+        assert sent["content"][0]["content"][1]["attrs"] == {"id": ACC, "text": "@Jane Doe"}
+
+    async def test_same_field_by_name_and_id_refused(self, gated_call_spy, monkeypatch):
+        connector, _client = self._paragraph_client(monkeypatch)
+
+        with pytest.raises(ValueError, match="more than once"):
+            await connector.call("jira_update_issue", {
+                "issue_key": "ENG-42",
+                "custom_fields": json.dumps({"User story": "a", "customfield_10043": "b"}),
+            })
+        assert gated_call_spy == []
 
     async def test_reviewer_failing_input_is_refused_and_never_sent(self, gated_call_spy):
         connector, client = make_connector()

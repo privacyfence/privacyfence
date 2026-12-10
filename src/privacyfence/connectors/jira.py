@@ -15,7 +15,7 @@ from ..atlassian_users import display_markup, markup_mention_ids
 from ..audit_log import AuditEntry, current_week, get_audit_logger
 from ..connector import Connector, ToolParam, ToolSpec
 from ..gate import current_reason, gated_call
-from ..jira_client import JiraClient, JiraClientError, _text_to_adf
+from ..jira_client import JiraClient, JiraClientError, JiraFieldProblemError, _text_to_adf
 from ..org_mode import DownloadDeliveryConfig
 from ..preview_dates import format_preview_datetime
 from .. import export_files, local_files
@@ -343,6 +343,13 @@ _DELIVERY_SENTENCE = (
 )
 
 
+class JiraFieldError(RuntimeError):
+    """A Jira field problem the AI client may see: the text is ``JiraFieldProblemError.public_text``,
+    written by jira_client.py from the agent's own field reference, the site's field list and the
+    identifier-shaped keys of Jira's per-field errors, never Jira's error values or messages. A named RuntimeError subclass so safe_errors.public_message() passes it
+    (ADR 0106, ADR 0343)."""
+
+
 class JiraConnector(Connector):
     def __init__(self, client: JiraClient) -> None:
         self._jira = client
@@ -629,11 +636,14 @@ class JiraConnector(Connector):
                                           "parent is not supported, do that in Jira."),
                     ToolParam("custom_fields", "str", required=False, default="",
                               description=(
-                                  "JSON object mapping Jira Cloud custom field display names "
-                                  "(as seen in the Jira UI, not their customfield_NNNNN id) to "
-                                  "new values, e.g. {\"Story Points\": 5, \"Sprint\": \"Sprint 12\"}. "
-                                  "Empty changes no custom fields. Parent, Epic Link and "
-                                  "Parent Link cannot be set here: use parent_key."
+                                  "JSON object mapping Jira custom fields to new values. Name each "
+                                  "field by its display name as seen in the Jira UI or by its id from "
+                                  "jira_list_fields (customfield_NNNNN), e.g. {\"Story Points\": 5, "
+                                  "\"customfield_10043\": \"As a user, I want…\"}. A Paragraph "
+                                  "(multi-line text) field takes plain text, each line becoming a "
+                                  "paragraph, with @[Name](accountId) for a mention. Empty changes no "
+                                  "custom fields. Parent, Epic Link and Parent Link cannot be set "
+                                  "here: use parent_key."
                               )),
                     ToolParam("reason", "str", required=True, description="One sentence: why are you calling this tool right now?"),
                 ],
@@ -1071,6 +1081,7 @@ class JiraConnector(Connector):
             if field_name.strip().lower() in _PARENT_FIELD_NAMES:
                 raise ValueError(_parent_redirect(field_name))
             field_id, coerced = await self._fetch(self._jira.resolve_custom_field, field_name, value)
+            card_name = await self._fetch(self._jira.custom_field_name, field_name)
             kind = await self._fetch(self._jira.custom_field_kind, field_name)
             if kind == "parent":
                 raise ValueError(_parent_redirect(field_name))
@@ -1085,7 +1096,7 @@ class JiraConnector(Connector):
             if kind != "other":
                 coerced = _normalise_user_value(kind, coerced, field_name)
             resolved_custom.append(
-                (field_name, field_id, coerced, _account_ids_in(coerced))
+                (card_name, field_id, coerced, _account_ids_in(coerced))
             )
         custom_ids = [i for *_, ids in resolved_custom for i in ids]
         names = await self._resolve_write_accounts(description, [assignee_account_id, *custom_ids])
@@ -1203,6 +1214,9 @@ class JiraConnector(Connector):
     async def _fetch(self, func, *args) -> Any:
         try:
             return await asyncio.to_thread(func, *args)
+        except JiraFieldProblemError as exc:
+            logger.error("Jira fetch failed: %s", exc)
+            raise JiraFieldError(exc.public_text) from exc
         except JiraClientError as exc:
             logger.error("Jira fetch failed: %s", exc)
             raise RuntimeError(str(exc)) from exc
