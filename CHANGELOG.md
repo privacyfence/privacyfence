@@ -43,6 +43,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [8.3.3] - 2026-12-10
+
 ### Fixed
 
 - **Jira Paragraph fields can be filled through `custom_fields`.** `jira_update_issue` sends a Paragraph (multi-line text) custom field as Jira's rich text, one paragraph per line, so fields such as User story or Acceptance Criteria no longer fail. `custom_fields` also takes a field's id from `jira_list_fields`, and when Jira refuses a field, or a field can't be found, the agent is told which one instead of "Tool call failed" (#1236).
