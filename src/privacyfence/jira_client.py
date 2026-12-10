@@ -649,7 +649,7 @@ class JiraClient:
                     f"update_issue({issue_key!r}) failed: {_api_error_text(exc)}"
                 ) from exc
             public = (
-                f"Jira refused the value for {', '.join(labels)}. Check each field's type with "
+                f"Jira refused the value for {', '.join(labels)}. Check each field's type with "  # nosec B608  # prose for the agent, not SQL
                 "jira_list_fields: a Paragraph (multi-line text) field takes plain text, a select "
                 "list takes an option's name, and a user field takes an account id from "
                 "jira_find_users."
