@@ -73,6 +73,8 @@ exercised independently.
   first offers the error to `google_errors.unavailable_error()`, which returns a
   `GoogleResourceUnavailableError` (a named `RuntimeError` subclass the agent may see) for a
   not-found or not-shared answer; raise that instead when it isn't `None` (ADR 0106).
+  The Jira connector raises `JiraFieldError`, carrying `JiraFieldProblemError.public_text`, for a field
+  lookup or a field Jira refused (ADR 0343).
 - Non-critical side effects (writing an audit entry) are wrapped in their own
   `try/except Exception: logger.warning(...)` so a logging failure never blocks the primary
   operation — see `gate.py::_audit` and every connector's `_auto_audit`.

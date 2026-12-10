@@ -434,3 +434,6 @@ Issues, PRs, commits, other ADRs. For a deleted source document: `git show <sha>
 | [0339](0339-jira-parent-is-set-with-parent-key-and-epic-link-is-refused.md) | Jira parent is set with `parent_key` and Epic Link is refused | Accepted |
 | [0340](0340-peek-page-html-is-read-through-a-review-card-and-a-peek-page-read-rule.md) | Peek page HTML is read through a review card and a Peek page *Read* rule | Accepted; amends 0158 |
 | [0341](0341-a-scoped-tokens-personal-data-boxes-cover-confluence-attachment-downloads.md) | A scoped token's personal-data boxes cover Confluence attachment downloads | Accepted; amends 0173, 0338, 0216 |
+| [0342](0342-a-jira-paragraph-custom-field-takes-plain-text-sent-as-one-adf-paragraph-per-line.md) | A Jira Paragraph custom field takes plain text, sent as one ADF paragraph per line | Accepted |
+| [0343](0343-a-jira-field-lookup-or-refusal-reaches-the-agent-as-a-fixed-message-naming-the-fields.md) | A Jira field lookup or refusal reaches the agent as a fixed message naming the fields | Accepted; relates to 0106 |
+| [0344](0344-jira-custom-fields-takes-a-field-id-as-well-as-its-display-name.md) | Jira custom_fields takes a field id as well as its display name | Accepted |
