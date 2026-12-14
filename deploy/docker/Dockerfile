@@ -2,7 +2,7 @@
 # The organization-mode image (docs/org-mode-docker.md). Built only through scripts/build_org_image.sh,
 # which stages this directory's files, requirements/runtime.lock.txt and exactly one privacyfence
 # wheel into the build context.
-FROM python:3.12-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
+FROM python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
 ARG PRIVACYFENCE_VERSION
 LABEL org.opencontainers.image.title="PrivacyFence (organization mode)" \
