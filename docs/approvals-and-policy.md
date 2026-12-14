@@ -416,7 +416,7 @@ starts. See [ADR 0041](adr/0041-only-the-current-install-layout-is-supported.md)
 | Calendar | identity | calendar ids | `personal_calendar` | the call's calendar is one of these |
 | Calendar events I organize | attribute | — | `i_am_organizer` | you are the event's organizer |
 | Tasks list | identity | task list ids | `approved_task_list` | the list is one of these; for a move, both lists are |
-| Jira project | identity | project keys | `approved_project_keys`, `approved_project_keys_all_results` | the project (or the issue key's project) is one of these; for a search, every result is in one of them |
+| Jira project | identity | project keys | `approved_project_keys`, `approved_project_keys_all_results` | the project (or the issue key's project) is one of these, also for `jira_download_attachment`; for a search, every result is in one of them |
 | Jira issues I report / am assigned | attribute | — | `i_am_reporter`, `i_am_assignee` | your Atlassian account is the reporter; your Atlassian account is the assignee (compared by account id, never by a name or email; [ADR 0199](adr/0199-jira-and-confluence-mine-rules-compare-atlassian-account-ids.md)) |
 | Confluence space | identity | space keys | `approved_space_keys` | the page's space is one of these |
 | Confluence pages I wrote | attribute | — | `i_am_author` | your Atlassian account is the page's author (compared by account id) |
@@ -560,7 +560,7 @@ administrator edits the install-wide privacy policy on the **Admin → Privacy F
 ## File previews
 
 For attachments and files — `gmail_download_attachment`, `confluence_download_attachment`,
-`drive_download_file`, `drive_upload_file` — the card previews the file's content so you can see
+`jira_download_attachment`, `drive_download_file`, `drive_upload_file` — the card previews the file's content so you can see
 what you are releasing or uploading. The same extracted text is what the PII check scans.
 
 | Type | Preview |

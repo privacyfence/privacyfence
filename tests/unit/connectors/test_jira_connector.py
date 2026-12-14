@@ -24,6 +24,7 @@ from privacyfence.connectors.jira import JiraConnector, JiraFieldError, _field_c
 from privacyfence.jira_client import (
     JiraClient,
     JiraClientError,
+    JiraAttachment,
     JiraComment,
     JiraField,
     JiraFieldProblemError,
@@ -117,6 +118,7 @@ JIRA_SIBLINGS: dict[str, tuple[str, ...]] = {
     "jira_list_projects": ("jira_search_issues",),
     "jira_search_issues": ("jira_get_issue",),
     "jira_get_issue": ("jira_search_issues",),
+    "jira_download_attachment": ("jira_get_issue",),
     "jira_search_issues_with_fields": ("jira_search_issues", "jira_list_fields"),
     "jira_list_fields": ("jira_search_issues_with_fields",),
     "jira_create_issue": ("jira_list_projects",),
@@ -2145,6 +2147,10 @@ class TestEveryToolIsAudited:
         client.transition_issue.return_value = make_issue()
         client.find_users.return_value = [AtlassianUser(account_id="acc-jane-0001", display_name="Jane Doe")]
         client.refresh_user_cache.return_value = 1
+        client.get_issue_attachments.return_value = [
+            JiraAttachment(id="10001", name="stub", mime_type="application/octet-stream", size_bytes=1),
+        ]
+        client.fetch_attachment_bytes.return_value = b"x"
         client.list_fields.return_value = [STORY_POINTS]
         client.resolve_fields.return_value = [STORY_POINTS]
         with_fields = make_issue()
@@ -2161,6 +2167,9 @@ class TestEveryToolIsAudited:
             arg_overrides={
                 "jira_update_issue": {"summary": "Updated summary"},
                 "jira_search_issues_with_fields": {"fields": '["Story Points"]'},
+                "jira_download_attachment": {
+                    "issue_key": "stub", "attachment_name": "stub", "attachment_id": "",
+                },
                 "jira_export_issues": {
                     "jql": "project = ENG", "fields": "", "file_name": "",
                 },
@@ -2254,3 +2263,335 @@ class TestReviewerInputsFix12:
         assert comment.display_body == "@Jane Doe"
         assert "display_description" not in jira_module.asdict(issue)
         assert "display_body" not in jira_module.asdict(comment)
+
+
+# ---------------------------------------------------------------------------- #
+# jira_download_attachment
+# ---------------------------------------------------------------------------- #
+
+class TestDownloadAttachment:
+    @pytest.fixture(autouse=True)
+    def _isolated_data_dir(self, tmp_path, monkeypatch):
+        from privacyfence import paths
+        monkeypatch.setattr(paths, "data_dir", lambda: tmp_path)
+
+    @staticmethod
+    def _attachment(**overrides):
+        defaults = dict(
+            id="10001", name="export.html", mime_type="application/octet-stream", size_bytes=1024,
+            created="2026-12-01T10:00:00.000+0000", author="Ann",
+        )
+        defaults.update(overrides)
+        return JiraAttachment(**defaults)
+
+    @staticmethod
+    def _connector(*attachments, inline_max_bytes=1_000, allow_disk_staging=True, default_config=False):
+        connector, client = make_connector()
+        client.get_issue.return_value = make_issue()
+        client.get_issue_attachments.return_value = list(attachments)
+        if not default_config:
+            connector.download_config = DownloadDeliveryConfig(
+                inline_max_bytes=inline_max_bytes, allow_disk_staging=allow_disk_staging,
+            )
+        connector.download_base_url = "https://pf.example.com"
+        return connector, client
+
+    @staticmethod
+    def _args(**extra):
+        return {"issue_key": "ENG-42", "attachment_name": "export.html", **extra}
+
+    def test_spec_has_four_params_and_no_destination(self):
+        spec = next(s for s in make_connector()[0].tool_specs() if s.name == "jira_download_attachment")
+        assert [p.name for p in spec.params] == ["issue_key", "attachment_name", "attachment_id", "reason"]
+        assert spec.read_only is True
+        attachment_id = next(p for p in spec.params if p.name == "attachment_id")
+        assert attachment_id.required is False and attachment_id.default == ""
+
+    async def test_gate_arguments(self, gated_call_spy):
+        connector, client = self._connector(self._attachment(size_bytes=5))
+        client.fetch_attachment_bytes.return_value = b"hello"
+
+        await connector.call("jira_download_attachment", self._args())
+
+        kwargs = gated_call_spy[0]
+        assert kwargs["gate"] == "review"
+        assert kwargs["tool"] == "jira_download_attachment"
+        assert kwargs["args"] == {"issue_key": "ENG-42", "attachment_name": "export.html"}
+        assert kwargs["raw_data"]["key"] == "ENG-42"
+        assert set(kwargs["preview"]) == {"Issue", "Attachment", "Type", "Size"}
+        assert kwargs["preview"]["Size"] == "5 bytes"
+
+    async def test_small_file_inline(self, gated_call_spy):
+        import base64
+        connector, client = self._connector(self._attachment(size_bytes=5))
+        client.fetch_attachment_bytes.return_value = b"hello"
+
+        result = await connector.call("jira_download_attachment", self._args())
+
+        assert result["delivery"] == "inline"
+        assert base64.b64decode(result["content_base64"]) == b"hello"
+        assert gated_call_spy[0]["content_reaches_result"] is True
+        assert gated_call_spy[0]["delivery"] == "inline_base64"
+        assert "Yes" in gated_call_spy[0]["new_info"]["Content returned to {agent}"]
+
+    async def test_html_export_comes_back_as_a_link_with_the_default_config(self, gated_call_spy):
+        from privacyfence.download_staging import get_download_staging_store
+
+        connector, client = self._connector(
+            self._attachment(mime_type="text/html", size_bytes=300_000), default_config=True,
+        )
+        client.fetch_attachment_bytes.return_value = b"<p>name</p>" * 27_000
+
+        result = await connector.call("jira_download_attachment", self._args())
+
+        assert result["delivery"] == "link"
+        assert result["download_url"].startswith("https://pf.example.com/")
+        assert result["expires_at"]
+        kwargs = gated_call_spy[0]
+        assert kwargs["content_reaches_result"] is False
+        assert kwargs["delivery"] == "staged_link"
+        assert kwargs["pii_scan_text"] != ""
+        assert "a one-time link is generated" in kwargs["new_info"]["Content returned to {agent}"]
+        assert client.fetch_attachment_bytes.call_count == 1
+        assert get_download_staging_store().pending_count == 1
+
+    async def test_link_estimate_is_never_returned_inline(self, gated_call_spy):
+        connector, client = self._connector(self._attachment(size_bytes=5000), inline_max_bytes=10)
+        client.fetch_attachment_bytes.return_value = b"tiny"
+
+        result = await connector.call("jira_download_attachment", self._args())
+
+        assert result["delivery"] == "link"
+        assert "content_base64" not in result
+
+    @pytest.mark.parametrize("scoped", [False, True])
+    async def test_inline_estimate_too_big_is_a_link(self, gated_call_spy, scoped):
+        from privacyfence import scoped_tokens
+        from privacyfence.download_staging import get_download_staging_store
+        import dataclasses
+        import time
+        from privacyfence.scoped_tokens import ScopedToken
+
+        connector, client = self._connector(self._attachment(size_bytes=50), inline_max_bytes=1_000)
+        client.fetch_attachment_bytes.return_value = b"x" * 5000
+
+        if scoped:
+            token = dataclasses.replace(
+                ScopedToken(
+                    id="st-0123456789ab", label="sync", digest="", principal_id="local", principal_email="",
+                    principal_display_name="", created_at=time.time(), expires_at=time.time() + 86400,
+                    tools=frozenset({"jira_download_attachment"}), rules=(),
+                ),
+                allow_personal_data_reads=True, allow_personal_data=False,
+            )
+            with scoped_tokens.token_scope(token):
+                result = await connector.call("jira_download_attachment", self._args())
+        else:
+            result = await connector.call("jira_download_attachment", self._args())
+
+        assert result["delivery"] == "link"
+        assert get_download_staging_store().pending_count == 1
+
+    async def test_staging_disabled_with_inline_estimate_too_big_refuses(self, gated_call_spy):
+        connector, client = self._connector(
+            self._attachment(size_bytes=50), inline_max_bytes=1_000, allow_disk_staging=False,
+        )
+        client.fetch_attachment_bytes.return_value = b"x" * 5000
+
+        with pytest.raises(RuntimeError, match="inline-delivery limit"):
+            await connector.call("jira_download_attachment", self._args())
+
+    async def test_staging_disabled_over_limit_is_refused_before_any_fetch(self, gated_call_spy):
+        connector, client = self._connector(
+            self._attachment(size_bytes=5000), inline_max_bytes=10, allow_disk_staging=False,
+        )
+
+        with pytest.raises(RuntimeError, match="disk staging is disabled"):
+            await connector.call("jira_download_attachment", self._args())
+
+        client.fetch_attachment_bytes.assert_not_called()
+
+    async def test_duplicate_names_refuse_and_list_ids(self, gated_call_spy):
+        connector, client = self._connector(
+            self._attachment(id="10001", size_bytes=10, created="2026-12-01"),
+            self._attachment(id="10002", size_bytes=20_000, created="2026-12-02"),
+        )
+
+        with pytest.raises(jira_module.JiraAttachmentChoiceError) as info:
+            await connector.call("jira_download_attachment", self._args())
+
+        assert str(info.value) == (
+            "ENG-42 has 2 attachments named 'export.html'; pass attachment_id, one of: "
+            "10001 (2026-12-01, 10 bytes); 10002 (2026-12-02, 20,000 bytes)"
+        )
+        assert gated_call_spy == []
+        client.fetch_attachment_bytes.assert_not_called()
+
+    async def test_attachment_id_picks_one(self, gated_call_spy):
+        connector, client = self._connector(
+            self._attachment(id="10001", size_bytes=10),
+            self._attachment(id="10002", size_bytes=20),
+        )
+        client.fetch_attachment_bytes.return_value = b"x" * 20
+
+        result = await connector.call("jira_download_attachment", self._args(attachment_id="10002"))
+
+        client.fetch_attachment_bytes.assert_called_once_with("10002")
+        assert result["delivery"] == "inline"
+        kwargs = gated_call_spy[0]
+        assert kwargs["preview"]["Size"] == "20 bytes"
+        assert kwargs["preview"]["Attachment id"] == "10002"
+        assert kwargs["args"] == {"issue_key": "ENG-42", "attachment_name": "export.html"}
+
+    @pytest.mark.parametrize("extra", [{}, {"attachment_id": "99999"}])
+    async def test_unknown_name_or_id_refuses(self, gated_call_spy, extra):
+        connector, client = self._connector(self._attachment())
+        args = {"issue_key": "ENG-42", "attachment_name": "other.html" if not extra else "export.html", **extra}
+
+        with pytest.raises(jira_module.JiraAttachmentChoiceError, match="No attachment named"):
+            await connector.call("jira_download_attachment", args)
+
+        assert gated_call_spy == []
+        client.fetch_attachment_bytes.assert_not_called()
+
+    async def test_listing_failure_is_a_runtime_error_without_a_gate_call(self, gated_call_spy):
+        connector, client = self._connector()
+        client.get_issue_attachments.side_effect = JiraClientError("nope")
+
+        with pytest.raises(RuntimeError, match="nope"):
+            await connector.call("jira_download_attachment", self._args())
+
+        assert gated_call_spy == []
+
+    async def test_post_approval_fetch_failure(self, gated_call_spy):
+        from privacyfence.download_staging import get_download_staging_store
+
+        connector, client = self._connector(self._attachment(size_bytes=50))
+        client.fetch_attachment_bytes.side_effect = JiraClientError("fetch_attachment_bytes failed: HTTP 404")
+
+        with pytest.raises(RuntimeError) as info:
+            await connector.call("jira_download_attachment", self._args())
+
+        assert str(info.value) == "fetch_attachment_bytes failed: HTTP 404"
+        assert get_download_staging_store().pending_count == 0
+
+    async def test_prefetch_failure_still_gates_then_fetches_again(self, gated_call_spy):
+        connector, client = self._connector(self._attachment(mime_type="text/html", size_bytes=5))
+        client.fetch_attachment_bytes.side_effect = [JiraClientError("fetch_attachment_bytes failed: HTTP 500"), b"hello"]
+
+        result = await connector.call("jira_download_attachment", self._args())
+
+        assert result["delivery"] == "inline"
+        assert gated_call_spy[0]["pii_scan_text"] == ""
+        assert gated_call_spy[0]["preview_bytes"] == b""
+        assert client.fetch_attachment_bytes.call_count == 2
+
+    async def test_fetch_log_line_has_no_token(self, gated_call_spy, caplog):
+        connector, client = self._connector(self._attachment(size_bytes=50))
+        client.fetch_attachment_bytes.side_effect = JiraClientError("fetch_attachment_bytes failed: ConnectionError")
+
+        with caplog.at_level("ERROR"), pytest.raises(RuntimeError):
+            await connector.call("jira_download_attachment", self._args())
+
+        lines = [r.getMessage() for r in caplog.records if "Jira fetch failed" in r.getMessage()]
+        assert lines == ["Jira fetch failed: fetch_attachment_bytes failed: ConnectionError"]
+        assert not any("token=" in line for line in lines)
+
+    async def test_image_attachment_fills_the_preview_bytes(self, gated_call_spy):
+        connector, client = self._connector(self._attachment(name="shot.png", mime_type="image/png", size_bytes=4))
+        client.fetch_attachment_bytes.return_value = b"\x89PNG"
+
+        await connector.call("jira_download_attachment", self._args(attachment_name="shot.png"))
+        # args above pass attachment_name twice via _args; the later key wins
+
+        kwargs = gated_call_spy[0]
+        assert kwargs["preview_bytes"] == b"\x89PNG"
+        assert kwargs["preview_mime_type"] == "image/png"
+
+    async def test_type_not_prefetched_is_fetched_fresh_at_delivery(self, gated_call_spy):
+        connector, client = self._connector(self._attachment(size_bytes=4))
+        client.fetch_attachment_bytes.return_value = b"data"
+
+        result = await connector.call("jira_download_attachment", self._args())
+
+        assert result["delivery"] == "inline"
+        assert gated_call_spy[0]["pii_scan_text"] == ""
+        client.fetch_attachment_bytes.assert_called_once_with("10001")
+
+    async def test_file_over_the_prefetch_cap_is_fetched_fresh_at_delivery(self, gated_call_spy):
+        connector, client = self._connector(
+            self._attachment(mime_type="text/html", size_bytes=6_000_000), inline_max_bytes=10,
+        )
+        client.fetch_attachment_bytes.return_value = b"x" * 6_000_000
+
+        result = await connector.call("jira_download_attachment", self._args())
+
+        assert result["delivery"] == "link"
+        assert gated_call_spy[0]["pii_scan_text"] == ""
+        assert client.fetch_attachment_bytes.call_count == 1
+
+    async def test_get_issue_with_attachment_field_carries_no_api_link(self, gated_call_spy):
+        import json as _json
+        connector, client = make_connector()
+        issue = make_issue()
+        issue.extra_fields = {"Attachment": [{
+            "id": "10001", "name": "export.html", "mime_type": "text/html", "size_bytes": 3,
+            "created": "2026-12-01", "author": "Ann",
+        }]}
+        client.get_issue.return_value = issue
+        client.get_issue_comments.return_value = []
+        client.resolve_fields.return_value = [JiraField(id="attachment", name="Attachment", custom=False, type="array")]
+
+        await connector.call("jira_get_issue", {"issue_key": "ENG-42", "fields": '["Attachment"]'})
+
+        assert "api.atlassian.com" not in _json.dumps(gated_call_spy[0]["filtered_data"])
+
+    async def test_export_attachment_column_is_the_six_key_shape(self, monkeypatch, gated_call_spy):
+        from privacyfence.jira_client import simplify_field_value
+
+        raw = {"self": "https://api.atlassian.com/x", "id": "1", "filename": "a.html", "mimeType": "text/html",
+               "size": 3, "content": "https://api.atlassian.com/ex/jira/c/rest/api/3/attachment/content/1"}
+        simplified = simplify_field_value([raw])
+        assert simplified == [{
+            "id": "1", "name": "a.html", "mime_type": "text/html", "size_bytes": 3, "created": "", "author": "",
+        }]
+        assert "content" not in json.dumps(simplified)
+
+    async def test_preview_has_no_placeholder_fields_end_to_end(self, gated_call_spy):
+        client = make_real_client()
+        client._client.issue.return_value = {
+            "key": "PFQA-1",
+            "fields": {
+                "summary": "PrivacyFence QA seed issue [QATEST]",
+                "status": {"name": "To Do"},
+                "issuetype": {"name": "Task"},
+                "reporter": {"displayName": "Real Reporter"},
+                "assignee": {"displayName": "Real Assignee"},
+                "description": "Synthetic.",
+                "created": "2026-01-01T00:00:00Z",
+                "updated": "2026-07-01T00:00:00Z",
+                "attachment": [{
+                    "id": "10001", "filename": "export.html", "mimeType": "text/html", "size": 5,
+                    "created": "2026-12-01T10:00:00.000+0000",
+                    "author": {"accountId": "abcd1234", "displayName": "Real Author"},
+                    "content": "https://api.atlassian.com/x",
+                }],
+            },
+        }
+        client._session = MagicMock()
+        client._session.get.return_value = MagicMock(content=b"hello")
+        connector = JiraConnector(client)
+        connector.my_email = "me@example.com"
+        connector.download_config = DownloadDeliveryConfig(inline_max_bytes=1_000)
+
+        await connector.call(
+            "jira_download_attachment", {"issue_key": "PFQA-1", "attachment_name": "export.html"},
+        )
+
+        assert_no_placeholder_fields(gated_call_spy[0]["preview"])
+
+
+def test_public_message_shows_the_attachment_choice_but_not_a_plain_runtime_error():
+    text = "ENG-1 has 2 attachments named 'a'; pass attachment_id, one of: 1 (d, 1 bytes); 2 (d, 2 bytes)"
+    assert safe_errors.public_message(jira_module.JiraAttachmentChoiceError(text)) == text
+    assert safe_errors.public_message(RuntimeError(text)) == "Tool call failed. See the PrivacyFence log for details."

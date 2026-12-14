@@ -71,6 +71,9 @@ content details; `write:content:confluence` is needed with `write:page:confluenc
 (`confluence_download_attachment`) attachments. PrivacyFence requests no delete scope: no connector
 can delete Jira or Confluence content.
 
+`read:jira-work` covers listing (`jira_get_issue` with `fields: ["Attachment"]`) and downloading
+(`jira_download_attachment`) Jira attachments.
+
 ## Names and mentions
 
 Jira's user API (`read:jira-user`) resolves account ids to names for both products, so no extra
@@ -214,6 +217,9 @@ Switch Jira back to the classic scopes listed above, then have users **Reconnect
 **`confluence_list_attachments` or `confluence_download_attachment` fail with 401** — the
 `read:attachment:confluence` scope is missing from the app, or the user's token predates it. Add
 the scope if needed, then have the user **Reconnect**.
+
+**`jira_download_attachment` fails with 401 or 403** — the `read:jira-work` scope is missing from the
+app, or the user's token predates it. Add the scope if needed, then have the user **Reconnect**.
 
 **Page authors show raw account ids, mentions show "unknown user" (Confluence) or Jira's own label, or a write fails with "Unknown Atlassian account id"** — the site
 has no Jira product, or the "Browse users and groups" global permission was removed for the user.

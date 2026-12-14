@@ -815,6 +815,10 @@ class TestCheckPolicy:
         result = self._pii(connector, tool, self._token(allow_personal_data=True))
         assert (result["pii_gate"], result["pii_gate_detail"]) == ("allowed_unless_inline", "")
 
+    def test_pii_gate_applies_for_jira_download(self):
+        result = self._pii("jira", "jira_download_attachment", self._reads_token(reads=True, exports=True))
+        assert result["pii_gate"] == "applies"
+
     def test_pii_gate_popup_upload_tools(self):
         token = self._token(allow_personal_data=True)
         peek = self._pii("peek", "peek_upload_page", token)
@@ -885,6 +889,9 @@ class TestCheckPolicy:
         assert not PERSONAL_DATA_INLINE_READ_TOOLS & PERSONAL_DATA_READ_TOOLS
         assert "confluence_download_attachment" in PERSONAL_DATA_INLINE_READ_TOOLS
         assert TOOL_TO_GATE["confluence_download_attachment"] == "review"
+        for tools in (PERSONAL_DATA_RULE_TOOLS, PERSONAL_DATA_INLINE_READ_TOOLS, PERSONAL_DATA_READ_TOOLS):
+            assert "jira_download_attachment" not in tools
+        assert TOOL_TO_GATE["jira_download_attachment"] == "review"
 
         for tool in PERSONAL_DATA_READ_TOOLS:
             assert TOOL_TO_GATE[tool] == "review", tool
