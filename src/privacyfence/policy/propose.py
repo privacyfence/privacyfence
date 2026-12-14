@@ -373,7 +373,7 @@ _STATIC_SCOPES: tuple[ProposableScope, ...] = (
     # ── Jira ──────────────────────────────────────────────────────────────────────────────────
     _scope(
         "approved_project_keys", "jira.project", "jira",
-        (Verb.READ, Verb.ADD, Verb.UPDATE), _jira_project_keys, "this project",
+        (Verb.READ, Verb.DOWNLOAD, Verb.ADD, Verb.UPDATE), _jira_project_keys, "this project",
     ),
     _scope("approved_project_keys_all_results", "jira.project", "jira", (Verb.SEARCH,), _jira_result_project_keys, "this project"),
     _scope("i_am_reporter", "jira.my_issues", "jira", (Verb.READ,), _no_value_needed, "if I'm reporter", group="jira.my_issues/reporter"),

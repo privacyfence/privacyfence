@@ -2594,6 +2594,32 @@ class TestPersonalDataRules:
         assert entry["rule_id"] == rule.id
         assert entry["pii_detected"] is True
 
+    @pytest.mark.parametrize("content_reaches_result", [True, False])
+    async def test_jira_download_is_not_lifted_by_either_personal_data_flag(
+        self, monkeypatch, audit_dir, content_reaches_result,
+    ):
+        rule = self._install(
+            monkeypatch, predicate="approved_project_keys", value=("PROJ",), operation="jira.download_attachment",
+        )
+        popups = []
+        monkeypatch.setattr(gate, "show_read_popup", lambda *a, **k: (popups.append(a) or "deny", None))
+        token = dataclasses.replace(
+            self._token(rule, "jira_download_attachment", allow_personal_data=True),
+            allow_personal_data_reads=True,
+        )
+
+        with scoped_tokens.token_scope(token):
+            with pytest.raises(gate.GateDeniedError, match="scoped token"):
+                await gate.gated_call(**base_kwargs(
+                    connector="jira", tool="jira_download_attachment", gate="review",
+                    raw_data={"key": "PROJ-1"},
+                    args={"issue_key": "PROJ-1", "attachment_name": "a.html"},
+                    pii_scan_text=self.PII_TEXT, content_reaches_result=content_reaches_result,
+                ))
+
+        assert popups == []
+        assert [e["decision"] for e in read_audit_entries(audit_dir)] == ["denied_scoped_token"]
+
     @classmethod
     def _install_drive_folder(cls, monkeypatch) -> PolicyRule:
         return cls._install(

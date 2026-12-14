@@ -109,6 +109,13 @@ class TestRealNamedRuntimeErrorSubclasses:
         text = "Jira refused the value for User story (customfield_10043)."
         assert public_message(JiraFieldError(text)) == text
 
+    def test_jira_attachment_choice_error_passes_through_but_a_plain_runtime_error_does_not(self):
+        from privacyfence.connectors.jira import JiraAttachmentChoiceError
+
+        text = "ENG-1 has 2 attachments named 'a.html'; pass attachment_id, one of: 1 (d, 1 bytes); 2 (d, 2 bytes)"
+        assert public_message(JiraAttachmentChoiceError(text)) == text
+        assert public_message(RuntimeError(text)) == "Tool call failed. See the PrivacyFence log for details."
+
     def test_gate_denied_error_by_user_note_is_still_redacted(self):
         from privacyfence.deny_feedback import DenialFeedback
         from privacyfence.gate import GateDeniedError

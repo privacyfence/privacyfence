@@ -931,6 +931,8 @@ https://mcp.framer.com/mcp`), restart, and check:
 - **Own issues.** An issue whose reporter or assignee is your Atlassian account (matched by
   account id, never by a name or email) reads without a card through `i_am_reporter` or
   `i_am_assignee`, independently of the project rule.
+- `jira_download_attachment` prompts for review and delivers a file whose size matches the
+  `size_bytes` that `jira_get_issue` returned for it.
 - `jira_transition_issue` with a transition name that is not available fails with an error listing
   the available transitions.
 - **Mentions.** Reading an issue whose description or a comment @mentions someone shows their name, not a bare

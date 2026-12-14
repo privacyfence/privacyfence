@@ -208,6 +208,7 @@ TOOL_TO_VERB: dict[str, Verb] = {
     "jira_get_issue": Verb.READ,
     "jira_search_issues_with_fields": Verb.SEARCH,
     "jira_export_issues": Verb.SEARCH,
+    "jira_download_attachment": Verb.DOWNLOAD,
     "jira_create_issue": Verb.ADD,
     "jira_add_comment": Verb.UPDATE,
     "jira_update_issue": Verb.UPDATE,

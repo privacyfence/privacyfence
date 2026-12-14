@@ -271,6 +271,7 @@ _VERB_MATRIX: dict[str, Verb] = {
     "jira_get_issue": Verb.READ,
     "jira_search_issues_with_fields": Verb.SEARCH,
     "jira_export_issues": Verb.SEARCH,
+    "jira_download_attachment": Verb.DOWNLOAD,
     "jira_create_issue": Verb.ADD,
     "jira_add_comment": Verb.UPDATE,
     "jira_update_issue": Verb.UPDATE,
@@ -313,7 +314,7 @@ _VERB_MATRIX: dict[str, Verb] = {
 
 
 def test_tool_to_verb_matches_the_verb_matrix():
-    assert len(_VERB_MATRIX) == 115
+    assert len(_VERB_MATRIX) == 116
     assert TOOL_TO_VERB == _VERB_MATRIX
 
 

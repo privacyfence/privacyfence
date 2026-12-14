@@ -192,3 +192,11 @@ class TestResolvers:
     def test_a_salesforce_report_nobody_finds_resolves_to_none(self):
         client = SimpleNamespace(get_report_name=lambda rid: None, list_reports=lambda: [])
         assert _resolver_for("salesforce", "reports")(client, "00O000000000001") is None
+
+
+def test_jira_read_capability_names_the_download_operation():
+    from privacyfence.settings_state import RULE_NAME_TO_RESOURCE_TYPE
+
+    rt = rg.resource_type("jira", "projects")
+    assert ("jira.download_attachment", "approved_project_keys") in rt.capabilities["read"].targets
+    assert RULE_NAME_TO_RESOURCE_TYPE["approved_project_keys"].config_key == "projects"

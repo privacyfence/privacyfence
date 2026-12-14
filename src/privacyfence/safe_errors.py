@@ -37,7 +37,8 @@ its own named ``RuntimeError`` subclass instead (``gate.GateDeniedError``;
 ``connector_registry.TooManyPrincipalsError``;
 ``google_errors.GoogleResourceUnavailableError``, whose text is written
 entirely in that module; ``connectors.jira.JiraFieldError``, whose text is
-written in ``jira_client.py``) and having
+written in ``jira_client.py``; ``connectors.jira.JiraAttachmentChoiceError``, whose text holds only the agent's
+own file name and Jira's attachment ids, dates and sizes) and having
 ``public_message()`` below trust a *named* subclass but not the bare
 ``RuntimeError`` class itself -- so a connector's wrapped failure still
 falls through to the generic message, and a future call site gets the
@@ -121,7 +122,7 @@ def public_message(exc: BaseException) -> str:
     ``approvals.IdenticalWriteAwaitingApprovalError``,
     ``connector_registry.TooManyPrincipalsError``,
     ``google_errors.GoogleResourceUnavailableError``,
-    ``connectors.jira.JiraFieldError``) is still trusted --
+    ``connectors.jira.JiraFieldError``, ``connectors.jira.JiraAttachmentChoiceError``) is still trusted --
     whoever defined it reviewed what goes into it, the same review this
     module's own docstring describes for the other three builtins."""
     if isinstance(exc, PUBLIC_SAFE_EXCEPTION_TYPES) and type(exc) is not RuntimeError:

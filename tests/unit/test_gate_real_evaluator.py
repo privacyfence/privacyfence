@@ -694,6 +694,39 @@ class TestJiraRules:
         assert entries[0]["decision"] == "auto_accepted"
         assert entries[0]["auto_accept_rule"] == rule_id("approved_project_keys", ["PFQA"])
 
+    async def test_download_rule_auto_accepts_its_project_and_prompts_for_another(self, monkeypatch, audit_dir):
+        install_rules({"jira.download_attachment": [{"predicate": "approved_project_keys", "value": ["PFQA"]}]})
+        fail_if_popup_shown(monkeypatch)
+
+        result = await gate.gated_call(**make_kwargs(
+            connector="jira", tool="jira_download_attachment", gate="review",
+            args={"issue_key": "PFQA-1", "attachment_name": "a.html"},
+            raw_data=SimpleNamespace(reporter="", assignee=""),
+        ))
+        assert result is FILTERED
+        assert read_audit_entries(audit_dir)[0]["decision"] == "auto_accepted"
+
+        monkeypatch.setattr(gate, "show_read_popup", lambda *a, **k: ("accept", None))
+        await gate.gated_call(**make_kwargs(
+            connector="jira", tool="jira_download_attachment", gate="review",
+            args={"issue_key": "OTHER-5", "attachment_name": "a.html"},
+            raw_data=SimpleNamespace(reporter="", assignee=""),
+        ))
+        assert read_audit_entries(audit_dir)[-1]["decision"] == "approved"
+
+    async def test_read_rule_alone_does_not_auto_accept_the_download(self, monkeypatch, audit_dir):
+        install_rules({"jira.read_issue": [{"predicate": "approved_project_keys", "value": ["PFQA"]}]})
+        popups = []
+        monkeypatch.setattr(gate, "show_read_popup", lambda *a, **k: (popups.append(a) or "accept", None))
+
+        await gate.gated_call(**make_kwargs(
+            connector="jira", tool="jira_download_attachment", gate="review",
+            args={"issue_key": "PFQA-1", "attachment_name": "a.html"},
+            raw_data=SimpleNamespace(reporter="", assignee=""),
+        ))
+
+        assert len(popups) == 1
+
     async def test_issue_in_other_project_still_prompts(self, monkeypatch, audit_dir):
         install_rules({"jira.read_issue": [{"predicate": "approved_project_keys", "value": ["PFQA"]}]})
         monkeypatch.setattr(gate, "show_read_popup", lambda *a, **k: ("accept", None))

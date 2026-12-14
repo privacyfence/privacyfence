@@ -1806,3 +1806,171 @@ class TestPersonalDataReporting:
         monkeypatch.setattr(client, "_try_refresh", lambda: True)
         assert client._report_accounts([(JANE_ID, None)]) is outcome
         assert len(calls) == 2 and calls[0][0] is client._session
+
+
+# ---------------------------------------------------------------------------- #
+# Attachments
+# ---------------------------------------------------------------------------- #
+
+ATTACHMENT_AUTHOR = {"accountId": "abcd1234", "displayName": "ann@example.com", "emailAddress": "ann@example.com"}
+RAW_ATTACHMENTS = [
+    {
+        "self": "https://api.atlassian.com/ex/jira/cloud-1/rest/api/3/attachment/10001",
+        "id": "10001",
+        "filename": "export.html",
+        "author": ATTACHMENT_AUTHOR,
+        "created": "2026-12-01T10:00:00.000+0000",
+        "size": 300000,
+        "mimeType": "text/html",
+        "content": "https://api.atlassian.com/ex/jira/cloud-1/rest/api/3/attachment/content/10001",
+        "thumbnail": "https://api.atlassian.com/ex/jira/cloud-1/rest/api/3/attachment/thumbnail/10001",
+    },
+    {
+        "self": "https://api.atlassian.com/ex/jira/cloud-1/rest/api/3/attachment/10002",
+        "id": 10002,
+        "filename": "logo.svg",
+        "author": ATTACHMENT_AUTHOR,
+        "created": "2026-12-02T10:00:00.000+0000",
+        "size": 1200,
+        "mimeType": "image/svg+xml",
+        "content": "https://api.atlassian.com/ex/jira/cloud-1/rest/api/3/attachment/content/10002",
+    },
+]
+MASKED_AUTHOR = mask_emails("ann@example.com", "abcd1234")
+SIMPLIFIED_ATTACHMENTS = [
+    {
+        "id": "10001", "name": "export.html", "mime_type": "text/html", "size_bytes": 300000,
+        "created": "2026-12-01T10:00:00.000+0000", "author": MASKED_AUTHOR,
+    },
+    {
+        "id": "10002", "name": "logo.svg", "mime_type": "image/svg+xml", "size_bytes": 1200,
+        "created": "2026-12-02T10:00:00.000+0000", "author": MASKED_AUTHOR,
+    },
+]
+ATTACHMENT_URL = "https://api.atlassian.com/ex/jira/cloud-1/rest/api/3/attachment/content/10001"
+
+
+class TestGetIssueAttachments:
+    def test_parses_every_field(self):
+        client = make_client()
+        client._client.issue.return_value = {"fields": {"attachment": RAW_ATTACHMENTS}}
+        attachments = client.get_issue_attachments("ENG-1")
+        client._client.issue.assert_called_once_with("ENG-1", fields="attachment")
+        assert [asdict(a) for a in attachments] == SIMPLIFIED_ATTACHMENTS
+        assert "@" not in attachments[0].author
+
+    def test_no_attachments(self):
+        client = make_client()
+        client._client.issue.return_value = {"fields": {"attachment": None}}
+        assert client.get_issue_attachments("ENG-1") == []
+        client._client.issue.return_value = {}
+        assert client.get_issue_attachments("ENG-1") == []
+
+    def test_requires_issue_key(self):
+        with pytest.raises(JiraClientError, match="get_issue_attachments requires an issue key"):
+            make_client().get_issue_attachments("")
+
+    def test_failure_is_wrapped(self):
+        client = make_client()
+        client._client.issue.side_effect = Exception("boom")
+        with pytest.raises(JiraClientError, match=r"get_issue_attachments\('ENG-1'\) failed: boom"):
+            client.get_issue_attachments("ENG-1")
+
+    def test_attachment_without_author_or_type(self):
+        client = make_client()
+        client._client.issue.return_value = {"fields": {"attachment": [{"id": "7", "filename": "a.bin"}]}}
+        assert asdict(client.get_issue_attachments("ENG-1")[0]) == {
+            "id": "7", "name": "a.bin", "mime_type": "application/octet-stream", "size_bytes": 0,
+            "created": "", "author": "",
+        }
+
+
+class TestSimplifyAttachments:
+    def test_list_is_the_six_key_dicts(self):
+        assert simplify_field_value(RAW_ATTACHMENTS) == SIMPLIFIED_ATTACHMENTS
+
+    def test_attachment_without_author_has_empty_author(self):
+        raw = {"id": "1", "filename": "a", "mimeType": "text/plain", "size": 3, "content": "https://x"}
+        assert simplify_field_value(raw) == {
+            "id": "1", "name": "a", "mime_type": "text/plain", "size_bytes": 3, "created": "", "author": "",
+        }
+
+    def test_filename_without_mime_type_keeps_the_generic_path(self):
+        assert simplify_field_value({"filename": "a", "other": 1, "self": "https://x"}) == {"filename": "a", "other": 1}
+
+    def test_get_issue_extra_field(self):
+        client = make_client()
+        client._client.get_all_fields.return_value = [
+            {"id": "attachment", "name": "Attachment", "custom": False, "schema": {"type": "array"}},
+        ]
+        client._client.issue.return_value = {"key": "ENG-1", "fields": {"attachment": RAW_ATTACHMENTS}}
+        issue = client.get_issue("ENG-1", ["Attachment"])
+        assert issue.extra_fields == {"Attachment": SIMPLIFIED_ATTACHMENTS}
+
+
+class TestFetchAttachmentBytes:
+    @staticmethod
+    def _client(response=None, error=None):
+        client = make_client()
+        client._session = MagicMock()
+        if error is not None:
+            client._session.get.side_effect = error
+        else:
+            client._session.get.return_value = response
+        return client
+
+    @staticmethod
+    def _http_error(status: int) -> requests.HTTPError:
+        response = MagicMock()
+        response.status_code = status
+        response.raise_for_status.side_effect = requests.HTTPError(
+            f"{status} for url: https://api.media.atlassian.com/file/x?token=abc", response=response,
+        )
+        return response.raise_for_status.side_effect
+
+    def test_returns_bytes_from_the_api_host(self):
+        response = MagicMock(content=b"<html></html>")
+        client = self._client(response)
+        assert client.fetch_attachment_bytes("10001") == b"<html></html>"
+        client._session.get.assert_called_once_with(ATTACHMENT_URL, headers={"Accept": "*/*"})
+
+    @pytest.mark.parametrize("bad", ["", "abc", "10001/../x", "10001?x=1", " 10001", "10001\n", "1" * 21])
+    def test_rejects_anything_but_an_id(self, bad):
+        client = self._client(MagicMock())
+        with pytest.raises(JiraClientError, match="must be a Jira attachment id"):
+            client.fetch_attachment_bytes(bad)
+        client._session.get.assert_not_called()
+
+    def test_404_names_only_the_status(self):
+        response = MagicMock()
+        response.raise_for_status.side_effect = self._http_error(404)
+        with pytest.raises(JiraClientError) as info:
+            self._client(response).fetch_attachment_bytes("10001")
+        assert str(info.value) == "fetch_attachment_bytes failed: HTTP 404"
+        assert info.value.__cause__ is None and info.value.__suppress_context__
+
+    def test_persistent_401(self, monkeypatch):
+        response = MagicMock()
+        response.raise_for_status.side_effect = self._http_error(401)
+        client = self._client(response)
+        monkeypatch.setattr(client, "_try_refresh", lambda: False)
+        with pytest.raises(JiraClientError) as info:
+            client.fetch_attachment_bytes("10001")
+        assert str(info.value) == "fetch_attachment_bytes failed: HTTP 401"
+
+    def test_connection_error_has_no_url(self):
+        client = self._client(error=requests.ConnectionError("x https://api.media.atlassian.com/file/x?token=abc"))
+        with pytest.raises(JiraClientError) as info:
+            client.fetch_attachment_bytes("10001")
+        assert str(info.value) == "fetch_attachment_bytes failed: ConnectionError"
+        assert "token=" not in str(info.value) and "http" not in str(info.value)
+
+    def test_first_401_then_refresh_retries(self, monkeypatch):
+        bad = MagicMock()
+        bad.raise_for_status.side_effect = self._http_error(401)
+        good = MagicMock(content=b"ok")
+        client = self._client()
+        client._session.get.side_effect = [bad, good]
+        monkeypatch.setattr(client, "_try_refresh", lambda: True)
+        assert client.fetch_attachment_bytes("10001") == b"ok"
+        assert client._session.get.call_count == 2

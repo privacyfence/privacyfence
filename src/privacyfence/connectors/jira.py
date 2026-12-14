@@ -15,12 +15,22 @@ from ..atlassian_users import display_markup, markup_mention_ids
 from ..audit_log import AuditEntry, current_week, get_audit_logger
 from ..connector import Connector, ToolParam, ToolSpec
 from ..gate import current_reason, gated_call
-from ..jira_client import JiraClient, JiraClientError, JiraFieldProblemError, _text_to_adf
-from ..org_mode import DownloadDeliveryConfig
+from ..download_staging import get_download_staging_store
+from ..jira_client import JiraAttachment, JiraClient, JiraClientError, JiraFieldProblemError, _text_to_adf
+from ..org_mode import DownloadDeliveryConfig, base64_length
 from ..preview_dates import format_preview_datetime
+from ..principal import current_principal
+from ..text_extraction import extract_text, is_prefetch_worthy, preview_blocks_for
 from .. import export_files, local_files
 
 logger = logging.getLogger(__name__)
+
+# Cap on how big an attachment we'll fetch pre-approval -- for a preview
+# (images) or a PII scan (text/PDF/DOCX/PPTX). Same reasoning and value as
+# confluence.py's: the gate has to fully fetch the attachment to do either
+# (no partial-fetch API), so this bounds how much we pull down before the
+# human has decided anything.
+_ATTACHMENT_PREFETCH_MAX_BYTES = 5_000_000
 
 
 # Built-in fields jira_update_issue has a dedicated, name-resolving parameter for.
@@ -350,6 +360,12 @@ class JiraFieldError(RuntimeError):
     (ADR 0106, ADR 0343)."""
 
 
+class JiraAttachmentChoiceError(RuntimeError):
+    """A refused attachment choice the AI client may see: its text holds only the agent's own file
+    name and Jira's attachment ids, dates and sizes, so the agent can pass the right attachment_id.
+    A named RuntimeError subclass so safe_errors.public_message() passes it (ADR 0106, ADR 0343)."""
+
+
 class JiraConnector(Connector):
     def __init__(self, client: JiraClient) -> None:
         self._jira = client
@@ -475,8 +491,32 @@ class JiraConnector(Connector):
                                           "(its key field)."),
                     ToolParam("fields", "str", required=False, default="",
                               description="Optional JSON array of extra fields to return, as in "
-                                          "jira_search_issues_with_fields, e.g. [\"Story Points\"]. "
+                                          "jira_search_issues_with_fields, e.g. [\"Story Points\"], or "
+                                          "[\"Attachment\"] to list the issue's attachments. "
                                           "Empty returns only the standard fields."),
+                    ToolParam("reason", "str", required=True, description="One sentence: why are you calling this tool right now?"),
+                ],
+                read_only=True,
+            ),
+            ToolSpec(
+                name="jira_download_attachment",
+                description=(
+                    "Download a Jira issue attachment's content. Find attachments with jira_get_issue and "
+                    "fields [\"Attachment\"]; identify the attachment by the name it returns. Returns "
+                    "{delivery: 'inline', name, mime_type, size_bytes, content_base64} for a small attachment, "
+                    "or {delivery: 'link', name, size_bytes, download_url, expires_at, note} for a larger one: "
+                    "a one-time link to fetch and save. Requires user approval."
+                ),
+                params=[
+                    ToolParam("issue_key", "str",
+                              description="Key of the issue, e.g. PROJ-123, from jira_search_issues "
+                                          "(its key field)."),
+                    ToolParam("attachment_name", "str",
+                              description="Exact file name of the attachment, as jira_get_issue returns it "
+                                          "in the name field of the Attachment field."),
+                    ToolParam("attachment_id", "str", required=False, default="",
+                              description="Id of the attachment, from the id field of the Attachment field. "
+                                          "Only needed when two attachments have the same name."),
                     ToolParam("reason", "str", required=True, description="One sentence: why are you calling this tool right now?"),
                 ],
                 read_only=True,
@@ -681,6 +721,8 @@ class JiraConnector(Connector):
             return await self._export_issues(**args)
         if tool == "jira_get_issue":
             return await self._get_issue(**args)
+        if tool == "jira_download_attachment":
+            return await self._download_attachment(**args)
         if tool == "jira_get_transitions":
             return await self._get_transitions(**args)
         if tool == "jira_list_fields":
@@ -1210,6 +1252,129 @@ class JiraConnector(Connector):
                 "Look the person up with jira_find_users and use their account_id."
             )
         return names
+
+    async def _download_attachment(self, issue_key: str, attachment_name: str, attachment_id: str = "") -> Any:
+        issue = await self._fetch(self._jira.get_issue, issue_key)
+        attachments = await self._fetch(self._jira.get_issue_attachments, issue_key)
+        matches = [
+            a for a in attachments
+            if a.name == attachment_name and (not attachment_id or a.id == attachment_id)
+        ]
+        if not matches:
+            raise JiraAttachmentChoiceError(f"No attachment named {attachment_name!r} on {issue_key}")
+        if len(matches) > 1:
+            raise JiraAttachmentChoiceError(
+                f"{issue_key} has {len(matches)} attachments named {attachment_name!r}; "
+                "pass attachment_id, one of: "
+                + "; ".join(f"{a.id} ({a.created}, {a.size_bytes:,} bytes)" for a in matches)
+            )
+        attachment = matches[0]
+        cfg = self.download_config or DownloadDeliveryConfig()
+        inline_approved = cfg.fits_inline(attachment.size_bytes, attachment.name, attachment.mime_type)
+        delivery = "inline_base64" if inline_approved else "staged_link"
+        preview = {
+            "Issue": f"{issue.key} — {issue.summary[:80]}",
+            "Attachment": attachment.name,
+            "Type": attachment.mime_type,
+            "Size": f"{attachment.size_bytes:,} bytes",
+        }
+        if attachment_id:
+            preview["Attachment id"] = attachment.id
+        if inline_approved:
+            new_info = {
+                "Content returned to {agent}": (
+                    f"Yes — file bytes are included in the tool result (attachment is "
+                    f"{attachment.size_bytes:,} bytes, {base64_length(attachment.size_bytes):,} once "
+                    f"base64-encoded, within this org's {cfg.inline_max_bytes:,}-byte "
+                    "inline-delivery limit)"
+                ),
+            }
+        else:
+            new_info = {
+                "Content returned to {agent}": (
+                    "None in the tool result: a one-time link is generated that {agent} can fetch and save"
+                ),
+            }
+        details = "The attachment above will be delivered as described above."
+
+        # Jira has no partial fetch: previewing or PII-scanning means fetching the attachment before
+        # the human has decided anything (same tradeoff as confluence_download_attachment). Only for
+        # types is_prefetch_worthy() recognises, under a size cap.
+        preview_bytes = b""
+        preview_mime_type = ""
+        pii_scan_text = ""
+        fetched_bytes: bytes | None = None
+        if is_prefetch_worthy(attachment.mime_type) and 0 < attachment.size_bytes <= _ATTACHMENT_PREFETCH_MAX_BYTES:
+            try:
+                fetched_bytes = await self._fetch(self._jira.fetch_attachment_bytes, attachment.id)
+            except RuntimeError:
+                # best-effort preview/scan, not the download: fall back to a metadata-only preview
+                pass
+            else:
+                if attachment.mime_type.startswith("image/"):
+                    preview_bytes = fetched_bytes
+                    preview_mime_type = attachment.mime_type
+                pii_scan_text = await asyncio.to_thread(extract_text, fetched_bytes, attachment.mime_type)
+
+        await gated_call(
+            connector=self.name,
+            tool="jira_download_attachment",
+            tool_name="Download Jira Attachment",
+            summary=f"Download attachment '{attachment.name}' from: {issue.key}: {issue.summary[:60]}",
+            sender=issue.reporter or issue.assignee or issue_key,
+            raw_data={
+                **asdict(issue),
+                "reporter_account_id": issue.reporter_account_id,
+                "assignee_account_id": issue.assignee_account_id,
+            },
+            filtered_data=None,
+            gate="review",
+            preview=preview,
+            new_info=new_info,
+            details_text=details,
+            pii_scan_text=pii_scan_text,
+            preview_bytes=preview_bytes,
+            preview_mime_type=preview_mime_type,
+            preview_blocks=preview_blocks_for(details, pii_scan_text),
+            my_email=self.my_email,
+            my_account_id=self.my_account_id,
+            args={"issue_key": issue_key, "attachment_name": attachment_name},
+            delivery=delivery,
+            content_reaches_result=inline_approved,
+        )
+        return await self._deliver_attachment(attachment, fetched_bytes, cfg, allow_inline=inline_approved)
+
+    async def _deliver_attachment(
+        self, attachment: JiraAttachment, fetched_bytes: bytes | None, cfg: DownloadDeliveryConfig,
+        allow_inline: bool,
+    ) -> Any:
+        """Delivery once approval is granted; the estimate the gate was told about is binding (ADR 0341):
+        an attachment approved as a link is never returned inline. ``fetched_bytes`` reuses the
+        pre-approval prefetch when there was one."""
+        if not cfg.allow_disk_staging and not (
+            allow_inline and cfg.fits_inline(attachment.size_bytes, attachment.name, attachment.mime_type)
+        ):
+            raise RuntimeError(cfg.over_inline_limit_message("This attachment", attachment.size_bytes))
+
+        data = fetched_bytes if fetched_bytes is not None else await self._fetch(
+            self._jira.fetch_attachment_bytes, attachment.id,
+        )
+        size_bytes = len(data)
+
+        if allow_inline:
+            inline = cfg.inline_result(attachment.name, attachment.mime_type, data)
+            if inline is not None:
+                return inline
+
+        if not cfg.allow_disk_staging:
+            raise RuntimeError(cfg.over_inline_limit_message(f"\"{attachment.name}\"", size_bytes))
+
+        token = await asyncio.to_thread(
+            get_download_staging_store().stage, current_principal(), data, attachment.name, attachment.mime_type,
+            ttl_seconds=cfg.link_ttl_seconds,
+        )
+        local_files.mark_staged_download()
+        return cfg.link_result(attachment.name, size_bytes, f"{self.download_base_url}{cfg.staged_link_path(token)}")
 
     async def _fetch(self, func, *args) -> Any:
         try:

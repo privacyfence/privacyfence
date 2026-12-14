@@ -1207,7 +1207,7 @@ The reasoning is in
 ## 13. File delivery
 
 The server cannot write into a person's own folders, so download tools (`drive_download_file`,
-`gmail_download_attachment`, `confluence_download_attachment`) hand the file back in one of two
+`gmail_download_attachment`, `confluence_download_attachment`, `jira_download_attachment`) hand the file back in one of two
 ways, after the approval:
 
 | Tool result size | Delivery |
