@@ -9,7 +9,7 @@ setuptools>=61.0
 wheel
 setuptools_scm>=8
 build>=1.2
-boto3>=1.44.12
+boto3>=1.44.22
 cyclonedx-bom>=4.0
-uv>=0.13.10
+uv>=0.13.14
 pip-audit>=2.7
