@@ -86,6 +86,12 @@ CORPUS: tuple[tuple[str, object], ...] = (
                  raw_data={"reporter": "me@corp.com", "assignee": "me@corp.com"}),
     ),
     (
+        "jira_download_attachment",
+        make_ctx(connector="jira", my_email="me@corp.com",
+                 args={"issue_key": "PROJ-1", "attachment_name": "a.html"},
+                 raw_data={"reporter": "me@corp.com", "assignee": "me@corp.com"}),
+    ),
+    (
         "confluence_get_page",
         make_ctx(connector="confluence", my_email="me@corp.com", args={"page_id": "p1"},
                  raw_data={"author": "me@corp.com", "space_key": "SP"}),
@@ -311,6 +317,14 @@ class TestProposalsAgainstTheV1Tables:
         assert [(p.scope.predicate, p.value) for p in propose.proposals_for("salesforce_run_report", ctx)] == [
             ("approved_report_ids", ["R1"]),
         ]
+
+    def test_jira_download_is_offered_this_project_only(self):
+        ctx = make_ctx(
+            connector="jira", my_email="me@corp.com", args={"issue_key": "PROJ-1", "attachment_name": "a.html"},
+            raw_data={"reporter": "me@corp.com", "assignee": "me@corp.com"},
+        )
+        proposals = propose.proposals_for("jira_download_attachment", ctx)
+        assert [(p.scope.predicate, p.value) for p in proposals] == [("approved_project_keys", ["PROJ"])]
 
     def test_assets_reads_are_offered_this_schema(self):
         from types import SimpleNamespace

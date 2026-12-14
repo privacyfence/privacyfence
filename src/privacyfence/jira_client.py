@@ -171,6 +171,17 @@ def simplify_field_value(value: Any, names: Mapping[str, str] | None = None) -> 
     if isinstance(value, dict):
         if value.get("type") == "doc":
             return JiraClient._extract_adf_text(value, names)
+        if {"filename", "mimeType"} <= value.keys():
+            # An attachment: no ``content`` or ``thumbnail`` link into the API, only what the agent
+            # needs to pick one for jira_download_attachment.
+            return {
+                "id": str(value.get("id", "")),
+                "name": value["filename"],
+                "mime_type": value["mimeType"],
+                "size_bytes": value.get("size", 0),
+                "created": value.get("created", ""),
+                "author": simplify_field_value(value["author"]) if value.get("author") else "",
+            }
         if "accountId" in value:
             return mask_emails(value.get("displayName") or "", value["accountId"]) or UNKNOWN_USER_LABEL
         if "value" in value:
@@ -250,6 +261,16 @@ class JiraComment:
 
 
 @dataclass
+class JiraAttachment:
+    id: str
+    name: str
+    mime_type: str
+    size_bytes: int
+    created: str = ""
+    author: str = ""
+
+
+@dataclass
 class JiraTransition:
     id: str
     name: str
@@ -301,6 +322,7 @@ class JiraClient:
         self._users = user_directory or AtlassianUserDirectory(cloud_id=cloud_id)
         api_url = f"https://api.atlassian.com/ex/jira/{cloud_id}"
         self._base_url = site_url or api_url
+        self._api_url = api_url
         self._session = requests.Session()
         self._session.headers["Authorization"] = f"Bearer {access_token}"
         try:
@@ -584,6 +606,53 @@ class JiraClient:
         comments = [self._parse_comment(c, names) for c in comments_raw]
         logger.info("get_issue_comments %s returned %d comment(s)", issue_key, len(comments))
         return comments
+
+    @staticmethod
+    def _parse_attachment(raw: dict[str, Any]) -> JiraAttachment:
+        return JiraAttachment(
+            id=str(raw.get("id", "")),
+            name=raw.get("filename", ""),
+            mime_type=raw.get("mimeType", "") or "application/octet-stream",
+            size_bytes=int(raw.get("size", 0) or 0),
+            created=raw.get("created", ""),
+            # simplify_field_value masks e-mail-shaped names and never returns an address
+            author=simplify_field_value(raw["author"]) if raw.get("author") else "",
+        )
+
+    def get_issue_attachments(self, issue_key: str) -> list[JiraAttachment]:
+        if not issue_key:
+            raise JiraClientError("get_issue_attachments requires an issue key")
+        try:
+            raw = self._request(self._client.issue, issue_key, fields="attachment")
+        except Exception as exc:
+            raise JiraClientError(f"get_issue_attachments({issue_key!r}) failed: {exc}") from exc
+        attachments = [
+            self._parse_attachment(a) for a in (raw.get("fields") or {}).get("attachment") or []
+        ]
+        logger.info("get_issue_attachments %s returned %d attachment(s)", issue_key, len(attachments))
+        return attachments
+
+    def fetch_attachment_bytes(self, attachment_id: str) -> bytes:
+        """The content of one attachment. Jira answers with a redirect to Atlassian's media host whose
+        URL carries a short-lived token; ``requests`` follows it and drops the Authorization header on
+        the host change. Errors carry the status code or exception type only, never a URL, and are
+        raised ``from None``: a chained HTTPError text holds the media URL with its token."""
+        if not re.fullmatch(r"[0-9]{1,20}", attachment_id):
+            raise JiraClientError("attachment_id must be a Jira attachment id, got " + repr(attachment_id))
+        url = f"{self._api_url}/rest/api/3/attachment/content/{attachment_id}"
+
+        def _get() -> bytes:
+            response = self._session.get(url, headers={"Accept": "*/*"})
+            response.raise_for_status()
+            return bytes(response.content)
+
+        try:
+            return self._request(_get)
+        except Exception as exc:
+            resp = getattr(exc, "response", None)
+            if resp is not None:
+                raise JiraClientError(f"fetch_attachment_bytes failed: HTTP {resp.status_code}") from None
+            raise JiraClientError(f"fetch_attachment_bytes failed: {type(exc).__name__}") from None
 
     def create_issue(
         self,
