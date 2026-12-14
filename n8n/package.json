@@ -44,8 +44,8 @@
   "devDependencies": {
     "@n8n/node-cli": "1.2.1",
     "eslint": "10.16.0",
-    "n8n-workflow": "3.4.1",
-    "prettier": "3.10.1",
+    "n8n-workflow": "3.5.3",
+    "prettier": "3.10.2",
     "tsx": "4.23.15",
     "typescript": "6.0.3"
   },
