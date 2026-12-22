@@ -39,6 +39,9 @@
 .pf-version-note { margin: 0 0 1.2em; padding: .5em .8em; border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 0 var(--radius-s) var(--radius-s) 0; color: var(--ink-soft); font-size: .72rem; }
 .pf-version-note a { color: var(--accent-dark); font-weight: 650; }
 
+/* The generator's menu and search buttons are smaller than the site's tap target. */
+.md-header button.md-header__button { min-width: var(--tap); min-height: var(--tap); }
+
 /* Wide tables and code scroll inside their own box, never the page (layout rule 2). */
 .md-typeset__scrollwrap, .md-typeset pre > code { overflow-x: auto; }
 
