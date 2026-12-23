@@ -359,7 +359,7 @@ jobs:
       # One call, the complete file set -- see this job's own top comment.
       - name: Attach release assets (stable only)
         if: steps.release.outputs.channel == 'stable'
-        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           files: |
             scripts/sync_room_directory.py
@@ -375,7 +375,7 @@ jobs:
       # without any underlying file being public.
       - name: Create GitHub Release notes (pre-release, no public assets)
         if: steps.release.outputs.channel != 'stable'
-        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           prerelease: true
 
