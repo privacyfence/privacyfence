@@ -43,6 +43,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [8.4.0] - 2026-12-23
+
 ### Added
 
 - **Jira attachments can be downloaded.** `jira_download_attachment` returns an issue's attachment inline when it is small and as a one-time link when it is larger, after your approval; `jira_get_issue` with `fields: ["Attachment"]` lists them. The Attachment field of `jira_get_issue`, `jira_search_issues_with_fields` and `jira_export_issues` now lists each attachment as id, name, type, size, created and author (#1241).
