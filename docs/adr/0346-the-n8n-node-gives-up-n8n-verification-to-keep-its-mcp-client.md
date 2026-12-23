@@ -17,7 +17,8 @@ rule on, the node's build and lint tooling and `n8n-workflow` could not be updat
 - The node keeps speaking MCP to PrivacyFence. It gives up n8n verification, and with it installation on n8n Cloud.
 - `n8n/package.json` sets `n8n.strict` to `false`, because strict mode rejects any change to the lint configuration.
 - `n8n/eslint.config.mjs` uses `configWithoutCloudSupport` and turns off `@n8n/community-nodes/no-mcp-protocol-client`.
-  This repository turns off no other community-node rule.
+  The configuration turns off no other community-node rule; the one line-level exception that was already there,
+  `no-deprecated-workflow-functions` on the credential test's `request` call, stays.
 - Dependabot ignores `typescript` 6.1.0 and later for `/n8n`: the `typescript-eslint` inside `@n8n/node-cli` does not
   support it and crashes on 7.
 - [ADR 0292](0292-the-n8n-node-carries-its-own-handshake-only-mcp-client.md)'s client with no dependencies still stands,
