@@ -8,7 +8,8 @@ becomes an error item when **Continue On Fail** is on. The node can also be used
 
 ## Install
 
-In n8n, open **Settings → Community nodes → Install** and enter `@privacyfence/n8n-nodes-privacyfence`. On a
+The node needs a self-hosted n8n: it is not an n8n verified community node, so n8n Cloud cannot install it. There, open
+**Settings → Community nodes → Install** and enter `@privacyfence/n8n-nodes-privacyfence`. On a
 self-hosted n8n you can instead run `npm install @privacyfence/n8n-nodes-privacyfence` in `~/.n8n/nodes` and restart.
 
 ## Credential

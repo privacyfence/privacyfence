@@ -303,3 +303,11 @@ test('an unexpected failure gets the fixed text and no cause', async () => {
 		return true;
 	});
 });
+
+test('the operations carry action labels', () => {
+	const operation = node.description.properties.find((p) => p.name === 'operation');
+	const options = (operation?.options ?? []) as Array<{ value: string; action?: string }>;
+	const action = (value: string) => options.find((o) => o.value === value)?.action;
+	assert.equal(action('callTool'), 'Call a tool');
+	assert.equal(action('listTools'), 'List tools');
+});

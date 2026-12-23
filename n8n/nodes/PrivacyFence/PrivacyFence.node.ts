@@ -226,8 +226,8 @@ export class PrivacyFence implements INodeType {
 				type: 'options',
 				noDataExpression: true,
 				options: [
-					{ name: 'Call a Tool', value: 'callTool' },
-					{ name: 'List Tools', value: 'listTools' },
+					{ name: 'Call a Tool', value: 'callTool', action: 'Call a tool' },
+					{ name: 'List Tools', value: 'listTools', action: 'List tools' },
 				],
 				default: 'callTool',
 			},
