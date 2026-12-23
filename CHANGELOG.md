@@ -43,6 +43,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [8.4.0] - 2026-12-23
+
 ### Added
 
 - **Jira attachments can be downloaded.** `jira_download_attachment` returns an issue's attachment inline when it is small and as a one-time link when it is larger, after your approval; `jira_get_issue` with `fields: ["Attachment"]` lists them. The Attachment field of `jira_get_issue`, `jira_search_issues_with_fields` and `jira_export_issues` now lists each attachment as id, name, type, size, created and author (#1241).
@@ -3754,7 +3756,8 @@ Initial development releases (`v0.1.0` – `v0.1.3`), published under the projec
 - Slack uses a single user token (`xoxp-`), with the bot token dropped entirely, so the AI sees
   exactly what you see and no bot is visible to anyone else.
 
-[Unreleased]: https://github.com/privacyfence/privacyfence/compare/v8.3.2...HEAD
+[Unreleased]: https://github.com/privacyfence/privacyfence/compare/v8.4.0...HEAD
+[8.4.0]: https://github.com/privacyfence/privacyfence/compare/v8.3.3...v8.4.0
 [8.3.2]: https://github.com/privacyfence/privacyfence/compare/v8.3.1...v8.3.2
 [8.2.6]: https://github.com/privacyfence/privacyfence/compare/v8.2.5...v8.2.6
 [8.2.5]: https://github.com/privacyfence/privacyfence/compare/v8.2.4...v8.2.5
