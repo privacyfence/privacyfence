@@ -264,7 +264,7 @@ def test_docs_navigation_drawer_opens_on_screen(browser, site_url, width):
         pytest.skip("/docs/ was not built (the docs extra is not installed)")
     context, page = _open(browser, site_url, "/docs/getting-started/", width)
     try:
-        page.locator('label.md-header__button[for="__drawer"]').click()
+        page.get_by_role("button", name="Navigation").click()
         page.wait_for_timeout(400)  # the drawer slides in
         drawer = page.locator(".md-sidebar--primary")
         box = drawer.bounding_box()
