@@ -102,6 +102,12 @@ jobs:
       - name: Regenerate lock files into a scratch copy
         run: |
           mkdir -p /tmp/lockcheck
+          # Seed the scratch copies with the committed pins: uv keeps a pin that still satisfies
+          # its input, so a newer upstream release alone does not fail this job (ADR 0332). The
+          # hashes are left out so that every one is fetched again and diffed.
+          for name in runtime dev release docs; do
+            sed -e '/^ *--hash=/d' -e 's/ \\$//' "requirements/${name}.lock.txt" > "/tmp/lockcheck/${name}.lock.txt"
+          done
           uv pip compile --universal --python-version 3.11.5 --generate-hashes --no-strip-extras \
             --output-file=/tmp/lockcheck/runtime.lock.txt pyproject.toml
           # dev.lock.txt is constrained by the runtime lock and carries requirements/release.in too;
