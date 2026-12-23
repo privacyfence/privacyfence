@@ -10,7 +10,8 @@ client's.
 
 ## Requirements
 
-- A **self-hosted** n8n that allows community nodes.
+- A **self-hosted** n8n that allows community nodes. It is not an n8n verified community node, so it cannot be installed
+  on n8n Cloud.
 - To have PrivacyFence put the credential into n8n for you
   ([Delivering tokens to n8n](org-mode-setup-guide.md#delivering-tokens-to-n8n)): n8n **2.40.0 or later**.
   Using the node with a credential you create by hand has no such requirement.

@@ -33,7 +33,7 @@
   ],
   "n8n": {
     "n8nNodesApiVersion": 1,
-    "strict": true,
+    "strict": false,
     "credentials": [
       "dist/credentials/PrivacyFenceApi.credentials.js"
     ],
@@ -42,9 +42,9 @@
     ]
   },
   "devDependencies": {
-    "@n8n/node-cli": "1.2.1",
+    "@n8n/node-cli": "1.7.3",
     "eslint": "10.17.0",
-    "n8n-workflow": "3.6.2",
+    "n8n-workflow": "3.7.2",
     "prettier": "3.10.3",
     "tsx": "4.23.16",
     "typescript": "6.0.3"

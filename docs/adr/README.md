@@ -438,3 +438,4 @@ Issues, PRs, commits, other ADRs. For a deleted source document: `git show <sha>
 | [0343](0343-a-jira-field-lookup-or-refusal-reaches-the-agent-as-a-fixed-message-naming-the-fields.md) | A Jira field lookup or refusal reaches the agent as a fixed message naming the fields | Accepted; relates to 0106 |
 | [0344](0344-jira-custom-fields-takes-a-field-id-as-well-as-its-display-name.md) | Jira custom_fields takes a field id as well as its display name | Accepted |
 | [0345](0345-jira-attachments-are-listed-by-the-attachment-field-and-downloaded-by-name.md) | Jira attachments are listed by the Attachment field and downloaded by name | Accepted; relates to 0092, 0341 |
+| [0346](0346-the-n8n-node-gives-up-n8n-verification-to-keep-its-mcp-client.md) | The n8n node gives up n8n verification to keep its MCP client | Accepted; relates to 0289, 0292 |
